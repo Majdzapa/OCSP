@@ -209,17 +209,16 @@ function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectT
                 {/* Edges: Signer -> Tokens */}
                 {tokenPositions.map(({ token, x, y }) => {
                     const isUp = token.activationState === 'ACTIVE';
-                    const isPrimary = token.role === 'PRIMARY';
-                    const stroke = isUp ? (isPrimary ? '#22c55e' : '#38bdf8') : '#f97316';
-                    const marker = isUp ? (isPrimary ? 'url(#arrowGreen)' : 'url(#arrowCyan)') : 'url(#arrowOrange)';
+                    const stroke = isUp ? '#22c55e' : '#f97316';
+                    const marker = isUp ? 'url(#arrowGreen)' : 'url(#arrowOrange)';
                     return (
                         <path
                             key={`e-s-t-${token.deviceId}`}
                             d={bezier(colX.signer + boxW.signer, signerY + nodeH / 2, x, y + nodeH / 2)}
                             fill="none"
                             stroke={stroke}
-                            strokeWidth={isPrimary && isUp ? 2.6 : 1.6}
-                            strokeDasharray={isPrimary && isUp ? undefined : '6 4'}
+                            strokeWidth={isUp ? 2.4 : 1.6}
+                            strokeDasharray={isUp ? undefined : '6 4'}
                             markerEnd={marker}
                             opacity={isUp ? 0.95 : 0.65}
                         />
@@ -319,7 +318,7 @@ function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectT
                                 rx="10"
                                 fill={isUp ? '#0b1f1a' : '#1f140d'}
                                 stroke={border}
-                                strokeWidth={token.role === 'PRIMARY' ? 2.2 : 1.5}
+                                strokeWidth={isUp ? 2.2 : 1.5}
                             />
                             <circle cx="18" cy="20" r="5" fill={border} />
                             <text x="30" y="24" fill="#f8fafc" fontSize="12" fontWeight="700" fontFamily="monospace">
