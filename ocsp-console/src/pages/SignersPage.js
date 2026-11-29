@@ -17,6 +17,7 @@ import {
     PasswordInput,
     Select,
     MultiSelect,
+    Radio,
     Switch,
     Alert,
     Loader,
@@ -161,9 +162,14 @@ export const SignersPage = () => {
     const [keyAlgorithm, setKeyAlgorithm] = useState('RSA');
     const [keySize, setKeySize] = useState('3072');
     const [signatureAlgorithm, setSignatureAlgorithm] = useState('SHA256withRSA');
+    const [prehashInJvm, setPrehashInJvm] = useState(false);
     const [tokenIds, setTokenIds] = useState([]);
     const [capabilities, setCapabilities] = useState(null);
     const [algCheck, setAlgCheck] = useState(null);
+
+    // Scope Choice Modal for Deactivating a Token or Signer (THIS_NODE vs ALL_NODES)
+    const [deactivateTarget, setDeactivateTarget] = useState(null); // { type: 'token'|'signer', id, label }
+    const [deactivateScope, setDeactivateScope] = useState('THIS_NODE');
 
     // View Persisted Key Modal
     const [viewKeyModal, setViewKeyModal] = useState(null);
@@ -303,6 +309,7 @@ export const SignersPage = () => {
             setKeySize('3072');
             setSignatureAlgorithm('SHA256withRSA');
         }
+        setPrehashInJvm(false);
         if (presetTokenDeviceId) {
             setTokenIds([presetTokenDeviceId]);
         } else {
@@ -324,6 +331,7 @@ export const SignersPage = () => {
         setKeyAlgorithm(s.keyAlgorithm || 'RSA');
         setKeySize(String(s.keySize || 3072));
         setSignatureAlgorithm(s.signatureAlgorithm || 'SHA256withRSA');
+        setPrehashInJvm(Boolean(s.prehashInJvm));
         setTokenIds((s.tokens || []).map((t) => t.deviceId));
         setError(null);
         setFormOpen(true);
@@ -352,6 +360,7 @@ export const SignersPage = () => {
                 keySize: Number(keySize),
                 signatureAlgorithm,
                 tokenDeviceIds: tokenIds,
+                prehashInJvm,
             };
             if (editingId != null) {
                 await updateSigner(editingId, payload);
@@ -564,19 +573,49 @@ export const SignersPage = () => {
     };
 
     const handleToggleSignerActive = async (signerId, currentlyActive, label) => {
+        if (currentlyActive) {
+            setDeactivateTarget({ type: 'signer', id: signerId, label });
+            setDeactivateScope('ALL_NODES');
+            return;
+        }
         try {
             setSaving(true);
             setError(null);
-            if (currentlyActive) {
-                await deactivateSigner(signerId);
-                setSuccess(`Signer '${label}' deactivated.`);
-            } else {
-                await activateSigner(signerId);
-                setSuccess(`Signer '${label}' activated (any other active key in the same token was automatically deactivated).`);
-            }
+            await activateSigner(signerId);
+            setSuccess(`Signer '${label}' activated across cluster (any other active key in the same token was automatically deactivated).`);
             await fetchAll();
         } catch (err) {
-            setError(err?.response?.data?.error || err?.message || 'Failed to toggle signer state');
+            setError(err?.response?.data?.error || err?.message || 'Failed to activate signer');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleDeactivateToken = (deviceId) => {
+        setDeactivateTarget({ type: 'token', id: deviceId, label: deviceId });
+        setDeactivateScope('THIS_NODE');
+    };
+
+    const handleConfirmDeactivate = async () => {
+        if (!deactivateTarget) return;
+        try {
+            setSaving(true);
+            setError(null);
+            if (deactivateTarget.type === 'token') {
+                await deactivateCryptoDevice(deactivateTarget.id, deactivateScope);
+                setSuccess(deactivateScope === 'ALL_NODES'
+                    ? `Crypto Token '${deactivateTarget.label}' deactivated CLUSTER-WIDE (disabled in DB + broadcast to all nodes).`
+                    : `Crypto Token '${deactivateTarget.label}' deactivated on THIS NODE ONLY (C_Logout in local JVM; other nodes stay active).`);
+            } else {
+                await deactivateSigner(deactivateTarget.id, deactivateScope);
+                setSuccess(deactivateScope === 'ALL_NODES'
+                    ? `Signer '${deactivateTarget.label}' deactivated CLUSTER-WIDE (persisted in DB + broadcast to all nodes).`
+                    : `Signer '${deactivateTarget.label}' paused on THIS NODE ONLY (other cluster nodes keep signing).`);
+            }
+            setDeactivateTarget(null);
+            await fetchAll();
+        } catch (err) {
+            setError(err?.response?.data?.error || err?.message || 'Failed to deactivate');
         } finally {
             setSaving(false);
         }
@@ -596,23 +635,6 @@ export const SignersPage = () => {
             await fetchAll();
         } catch (err) {
             setError(err?.response?.data?.error || err?.message || 'Failed to unlock Crypto Token');
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    const handleDeactivateToken = async (deviceId) => {
-        if (!window.confirm(`Deactivate (lock) Crypto Token '${deviceId}'? All keys in this token will become UNAVAILABLE until unlocked with PIN.`)) {
-            return;
-        }
-        try {
-            setSaving(true);
-            setError(null);
-            await deactivateCryptoDevice(deviceId);
-            setSuccess(`Crypto Token '${deviceId}' deactivated (LOCKED). All keys in this token are now UNAVAILABLE.`);
-            await fetchAll();
-        } catch (err) {
-            setError(err?.response?.data?.error || err?.message || 'Failed to deactivate Crypto Token');
         } finally {
             setSaving(false);
         }
@@ -949,7 +971,10 @@ export const SignersPage = () => {
                                                                     <Text size="11px" c="dimmed" ff="monospace" lineClamp={1} title={s.keyLabel}>
                                                                         {s.keyLabel}
                                                                     </Text>
-                                                                    <Text size="10px" c="dimmed">{s.signatureAlgorithm}</Text>
+                                                                    <Group gap={5}>
+                                                                        <Text size="10px" c="dimmed">{s.signatureAlgorithm}</Text>
+                                                                        {s.prehashInJvm && <Badge size="xs" color="violet" variant="light">PREHASH JVM</Badge>}
+                                                                    </Group>
                                                                 </Stack>
                                                             </Table.Td>
 
@@ -1544,6 +1569,14 @@ export const SignersPage = () => {
                             />
                         </SimpleGrid>
 
+                        <Switch
+                            label="Pre-hash in JVM before HSM signing (prehashInJvm)"
+                            description="Computes SHA-256/384/512 in the JVM and sends only the 32–64 byte digest to the HSM (CKM_RSA_PKCS / CKM_ECDSA)"
+                            checked={prehashInJvm}
+                            onChange={(e) => setPrehashInJvm(e.currentTarget.checked)}
+                            color="violet"
+                        />
+
                         {algCheck && (
                             <Alert
                                 color={algCheck.supported ? 'teal' : 'red'}
@@ -1791,6 +1824,60 @@ export const SignersPage = () => {
                             </form>
                         </>
                     )}
+                </Stack>
+            </Modal>
+
+            {/* Modal: Deactivate Scope Choice (This Node vs All Nodes) */}
+            <Modal
+                opened={Boolean(deactivateTarget)}
+                onClose={() => setDeactivateTarget(null)}
+                title={
+                    <Group gap="xs">
+                        <IconLock size={20} color="#f97316" />
+                        <Text fw={700}>
+                            Deactivate {deactivateTarget?.type === 'token' ? 'Crypto Token' : 'OCSP Signer'}: {deactivateTarget?.label}
+                        </Text>
+                    </Group>
+                }
+                size="md"
+            >
+                <Stack gap="md">
+                    <Radio.Group
+                        label="Choose Deactivation Scope"
+                        value={deactivateScope}
+                        onChange={setDeactivateScope}
+                    >
+                        <Stack gap="sm" mt="xs">
+                            <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.2)' }}>
+                                <Radio
+                                    value="THIS_NODE"
+                                    label={deactivateTarget?.type === 'token'
+                                        ? 'This Node Only (JVM Session C_Logout)'
+                                        : 'This Node Only (Pause in local JVM)'}
+                                    description={deactivateTarget?.type === 'token'
+                                        ? 'Logs out PKCS#11 on this instance only. /ocsp/health returns 503 so your Load Balancer drains this node while other cluster nodes stay ACTIVE.'
+                                        : 'Pauses this signer on this instance only. Other cluster instances and MariaDB remain ACTIVE.'}
+                                />
+                            </Paper>
+                            <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(249, 115, 22, 0.08)', borderColor: 'rgba(249, 115, 22, 0.35)' }}>
+                                <Radio
+                                    value="ALL_NODES"
+                                    label={deactivateTarget?.type === 'token'
+                                        ? 'All Nodes — Cluster-Wide (Disable in DB + Broadcast)'
+                                        : 'All Nodes — Cluster-Wide (Deactivate in DB + Broadcast)'}
+                                    description={deactivateTarget?.type === 'token'
+                                        ? 'Disables the token in MariaDB and broadcasts via RabbitMQ fanout so ALL responder instances immediately execute C_Logout.'
+                                        : 'Marks the signer INACTIVE in MariaDB and broadcasts via RabbitMQ fanout so ALL responder instances stop signing with it immediately.'}
+                                />
+                            </Paper>
+                        </Stack>
+                    </Radio.Group>
+                    <Group justify="flex-end">
+                        <Button variant="default" onClick={() => setDeactivateTarget(null)}>Cancel</Button>
+                        <Button color="orange" loading={saving} leftSection={<IconLock size={15} />} onClick={handleConfirmDeactivate}>
+                            Confirm Deactivation
+                        </Button>
+                    </Group>
                 </Stack>
             </Modal>
 

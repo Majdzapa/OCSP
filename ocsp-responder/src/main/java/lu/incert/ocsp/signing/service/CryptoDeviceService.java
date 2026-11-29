@@ -12,6 +12,7 @@ import lu.incert.ocsp.signing.dto.OcspKeyDto;
 import lu.incert.ocsp.signing.entity.CryptoDeviceEntity;
 import lu.incert.ocsp.signing.entity.CryptoProviderEntity;
 import lu.incert.ocsp.signing.entity.OcspKeyEntity;
+import lu.incert.ocsp.signing.event.ClusterControlBroadcastEvent;
 import lu.incert.ocsp.signing.port.CryptoDeviceSpec;
 import lu.incert.ocsp.signing.port.CryptoProviderPort;
 import lu.incert.ocsp.signing.port.DeviceActivationState;
@@ -27,6 +28,7 @@ import lu.incert.ocsp.signing.repository.SigningCertificateRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +59,7 @@ public class CryptoDeviceService {
     private final LibraryPathAllowlist allowlist;
     private final PkcsProviders pkcsProviders;
     private final OcspKeyRepository keyRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public CryptoDeviceService(
             CryptoProviderRepository providerRepository,
@@ -66,7 +69,7 @@ public class CryptoDeviceService {
             LibraryPathAllowlist allowlist,
             PkcsProviders pkcsProviders) {
         this(providerRepository, deviceRepository, signingCertificateRepository,
-                adapterFactories, allowlist, pkcsProviders, null);
+                adapterFactories, allowlist, pkcsProviders, null, null);
     }
 
     @Autowired
@@ -77,7 +80,8 @@ public class CryptoDeviceService {
             List<CryptoDeviceAdapterFactory> adapterFactories,
             LibraryPathAllowlist allowlist,
             @Autowired(required = false) PkcsProviders pkcsProviders,
-            @Autowired(required = false) OcspKeyRepository keyRepository) {
+            @Autowired(required = false) OcspKeyRepository keyRepository,
+            @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
         this.providerRepository = providerRepository;
         this.deviceRepository = deviceRepository;
         this.signingCertificateRepository = signingCertificateRepository;
@@ -85,6 +89,7 @@ public class CryptoDeviceService {
         this.allowlist = allowlist;
         this.pkcsProviders = pkcsProviders;
         this.keyRepository = keyRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     // ---- Provider CRUD ----
@@ -452,8 +457,13 @@ public class CryptoDeviceService {
             CryptoDeviceEntity entity = deviceRepository.findByDeviceId(cleanId)
                     .orElseThrow(() -> new IllegalArgumentException("Crypto device not found: " + cleanId));
             CryptoProviderEntity provider = entity.getProvider();
-            if (!entity.isEnabled() || provider == null || !provider.isEnabled()) {
-                throw new IllegalStateException("Cannot unlock disabled crypto device '" + cleanId + "'");
+            if (provider == null || !provider.isEnabled()) {
+                throw new IllegalStateException("Cannot unlock crypto device '" + cleanId + "': its parent provider is disabled");
+            }
+            if (!entity.isEnabled()) {
+                entity.setEnabled(true);
+                deviceRepository.save(entity);
+                log.info("Re-enabled previously cluster-disabled crypto device '{}' on explicit PIN unlock", cleanId);
             }
             if (!pkcsProviders.hasProvider(cleanId)) {
                 syncRuntimeDevice(entity, provider);
@@ -471,6 +481,17 @@ public class CryptoDeviceService {
     }
 
     public CryptoDeviceDto deactivateDevice(String deviceId) {
+        return deactivateDevice(deviceId, ClusterControlBroadcastEvent.SCOPE_THIS_NODE);
+    }
+
+    /**
+     * Deactivates (locks) an HSM token either on {@code THIS_NODE} only (C_Logout in this JVM so
+     * the load balancer drains only this node via {@code /ocsp/health}) or {@code ALL_NODES}
+     * (disables the token in MariaDB and broadcasts {@code TOKEN_DEACTIVATE} via RabbitMQ fanout
+     * so every responder instance immediately executes {@code C_Logout}).
+     */
+    @Transactional
+    public CryptoDeviceDto deactivateDevice(String deviceId, String scope) {
         if (pkcsProviders == null) {
             throw new IllegalStateException("HSM signing is disabled (hsm.enabled=false)");
         }
@@ -480,7 +501,36 @@ public class CryptoDeviceService {
         if (pkcsProviders.hasProvider(cleanId)) {
             pkcsProviders.deactivate(cleanId);
         }
+        boolean clusterWide = ClusterControlBroadcastEvent.SCOPE_ALL_NODES.equalsIgnoreCase(scope);
+        if (clusterWide) {
+            entity.setEnabled(false);
+            deviceRepository.save(entity);
+            if (eventPublisher != null) {
+                eventPublisher.publishEvent(new ClusterControlBroadcastEvent(
+                        ClusterControlBroadcastEvent.ACTION_TOKEN_DEACTIVATE,
+                        cleanId,
+                        ClusterControlBroadcastEvent.SCOPE_ALL_NODES
+                ));
+            }
+            log.warn("Deactivated HSM token '{}' CLUSTER-WIDE (disabled in DB + broadcast to all nodes)", cleanId);
+        } else {
+            log.info("Deactivated HSM token '{}' on THIS NODE ONLY (C_Logout in local JVM; other nodes unaffected)", cleanId);
+        }
         return toDeviceDto(entity);
+    }
+
+    /**
+     * Applies a cluster-wide {@code TOKEN_DEACTIVATE} broadcast received from another node via RabbitMQ fanout.
+     */
+    public void applyRemoteTokenDeactivate(String deviceId) {
+        if (pkcsProviders == null || deviceId == null || deviceId.isBlank()) {
+            return;
+        }
+        String cleanId = deviceId.trim();
+        if (pkcsProviders.hasProvider(cleanId)) {
+            pkcsProviders.deactivate(cleanId);
+            log.warn("Applied remote cluster TOKEN_DEACTIVATE for '{}' on this node (C_Logout executed)", cleanId);
+        }
     }
 
     /**

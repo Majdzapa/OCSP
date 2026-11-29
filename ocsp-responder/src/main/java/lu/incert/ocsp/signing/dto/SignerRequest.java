@@ -35,8 +35,24 @@ public record SignerRequest(
         String signatureAlgorithm,
 
         @Schema(description = "Ordered list of HSM Token deviceIds (`ocsp_signer_tokens`: index 0 = PRIMARY, 1..N = FAILOVER)", example = "[\"softhsm-primary\", \"softhsm-secondary\"]")
-        List<String> tokenDeviceIds
+        List<String> tokenDeviceIds,
+
+        @Schema(description = "If true, compute SHA-256/384/512 digest in the JVM and send only the raw hash to the HSM (CKM_RSA_PKCS / CKM_ECDSA)", defaultValue = "false")
+        Boolean prehashInJvm
 ) {
+    public SignerRequest(
+            String code,
+            String name,
+            String subjectDn,
+            Long keyId,
+            String keyLabel,
+            String keyAlgorithm,
+            Integer keySize,
+            String signatureAlgorithm,
+            List<String> tokenDeviceIds) {
+        this(code, name, subjectDn, keyId, keyLabel, keyAlgorithm, keySize, signatureAlgorithm, tokenDeviceIds, null);
+    }
+
     public SignerRequest(
             String code,
             String name,
@@ -46,6 +62,6 @@ public record SignerRequest(
             Integer keySize,
             String signatureAlgorithm,
             List<String> tokenDeviceIds) {
-        this(code, name, subjectDn, null, keyLabel, keyAlgorithm, keySize, signatureAlgorithm, tokenDeviceIds);
+        this(code, name, subjectDn, null, keyLabel, keyAlgorithm, keySize, signatureAlgorithm, tokenDeviceIds, null);
     }
 }

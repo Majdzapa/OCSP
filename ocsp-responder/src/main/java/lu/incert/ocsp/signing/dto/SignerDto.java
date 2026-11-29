@@ -21,6 +21,7 @@ public record SignerDto(
         String keyAlgorithm,
         int keySize,
         String signatureAlgorithm,
+        boolean prehashInJvm,
         List<SignerTokenDto> tokens,
         boolean hasCsr,
         String csrPem,

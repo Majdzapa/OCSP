@@ -2,10 +2,12 @@ package lu.incert.ocsp.rabbitmq.config;
 
 import com.rabbitmq.client.ConnectionFactory;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.core.AnonymousQueue;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.ExchangeBuilder;
+import org.springframework.amqp.core.FanoutExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import lombok.RequiredArgsConstructor;
@@ -96,6 +98,24 @@ public class RabbitMqConfig {
     public Binding reconciliationRequestBinding() {
         return BindingBuilder.bind(reconciliationRequestQueue())
             .to(certificateStatusExchange()).with(rabbit.getReconciliationRequestRoutingKey());
+    }
+
+    public static final String CLUSTER_CONTROL_EXCHANGE = "ocsp.cluster.control";
+
+    @Bean
+    public FanoutExchange clusterControlExchange() {
+        return ExchangeBuilder.fanoutExchange(CLUSTER_CONTROL_EXCHANGE).durable(true).build();
+    }
+
+    @Bean
+    public Queue clusterControlQueue() {
+        // Exclusive auto-delete queue per responder instance so every cluster node gets its own fanout copy
+        return new AnonymousQueue();
+    }
+
+    @Bean
+    public Binding clusterControlBinding(Queue clusterControlQueue, FanoutExchange clusterControlExchange) {
+        return BindingBuilder.bind(clusterControlQueue).to(clusterControlExchange);
     }
 
     @Bean

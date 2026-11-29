@@ -189,12 +189,14 @@ public class CryptoDeviceController {
         }
     }
 
-    @Operation(summary = "Lock / deactivate a crypto device (C_Logout & close PKCS#11 sessions)")
+    @Operation(summary = "Lock / deactivate a crypto device (scope=THIS_NODE for local JVM C_Logout, or scope=ALL_NODES to disable in DB and broadcast cluster-wide)")
     @PostMapping("/crypto-devices/{deviceId}/deactivate")
     @PreAuthorize("hasPermission(null, 'CRYPTO_DEVICE_MANAGE')")
-    public ResponseEntity<?> deactivateDevice(@PathVariable String deviceId) {
+    public ResponseEntity<?> deactivateDevice(
+            @PathVariable String deviceId,
+            @RequestParam(name = "scope", defaultValue = "THIS_NODE") String scope) {
         try {
-            return ResponseEntity.ok(cryptoDeviceService.deactivateDevice(deviceId));
+            return ResponseEntity.ok(cryptoDeviceService.deactivateDevice(deviceId, scope));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

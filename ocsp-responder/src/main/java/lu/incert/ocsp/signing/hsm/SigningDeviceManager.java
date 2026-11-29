@@ -129,7 +129,18 @@ public interface SigningDeviceManager {
             String keyLabel,
             X509CertificateHolder certificate,
             boolean preferred,
-            String signatureAlgorithm) {
+            String signatureAlgorithm,
+            boolean prehashInJvm) {
+
+        public RegisteredSigner(
+                String providerId,
+                List<String> providerIds,
+                String keyLabel,
+                X509CertificateHolder certificate,
+                boolean preferred,
+                String signatureAlgorithm) {
+            this(providerId, providerIds, keyLabel, certificate, preferred, signatureAlgorithm, false);
+        }
 
         public RegisteredSigner(
                 String providerId,
@@ -139,15 +150,15 @@ public interface SigningDeviceManager {
                 String signatureAlgorithm) {
             this(providerId,
                  providerId != null ? List.of(providerId) : List.of("default"),
-                 keyLabel, certificate, preferred, signatureAlgorithm);
+                 keyLabel, certificate, preferred, signatureAlgorithm, false);
         }
 
         public RegisteredSigner(String keyLabel, X509CertificateHolder certificate, boolean preferred, String signatureAlgorithm) {
-            this("default", List.of("default"), keyLabel, certificate, preferred, signatureAlgorithm);
+            this("default", List.of("default"), keyLabel, certificate, preferred, signatureAlgorithm, false);
         }
 
         public RegisteredSigner(String keyLabel, X509CertificateHolder certificate, boolean preferred) {
-            this("default", List.of("default"), keyLabel, certificate, preferred, null);
+            this("default", List.of("default"), keyLabel, certificate, preferred, null, false);
         }
     }
 }

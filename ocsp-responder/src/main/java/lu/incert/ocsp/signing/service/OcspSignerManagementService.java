@@ -147,6 +147,7 @@ public class OcspSignerManagementService {
                 .keyAlgorithm(keyAlg)
                 .keySize(keySize)
                 .signatureAlgorithm(sigAlg)
+                .prehashInJvm(Boolean.TRUE.equals(request.prehashInJvm()))
                 .active(false)
                 .build();
 
@@ -212,6 +213,9 @@ public class OcspSignerManagementService {
         signer.setKeyAlgorithm(keyAlg);
         signer.setKeySize(keySize);
         signer.setSignatureAlgorithm(sigAlg);
+        if (request.prehashInJvm() != null) {
+            signer.setPrehashInJvm(request.prehashInJvm());
+        }
         bindTokens(signer, orderedTokens);
 
         OcspSignerEntity saved = signerRepository.save(signer);
@@ -923,8 +927,24 @@ public class OcspSignerManagementService {
 
     @Transactional
     public SignerDto deactivateSigner(Long id) {
+        return deactivateSigner(id, lu.incert.ocsp.signing.event.ClusterControlBroadcastEvent.SCOPE_ALL_NODES);
+    }
+
+    /**
+     * Deactivates an active OCSP Signer either across {@code ALL_NODES} (persists {@code active=false}
+     * in MariaDB and broadcasts {@code SIGNER_SYNC} via RabbitMQ fanout) or on {@code THIS_NODE} only
+     * (pauses this signer in this JVM's in-memory {@link OcspSigner} without affecting sibling nodes).
+     */
+    @Transactional
+    public SignerDto deactivateSigner(Long id, String scope) {
         OcspSignerEntity signer = requireSigner(id);
         if (!signer.isActive()) {
+            return toDto(signer, mapLiveDevices());
+        }
+        if (lu.incert.ocsp.signing.event.ClusterControlBroadcastEvent.SCOPE_THIS_NODE.equalsIgnoreCase(scope)) {
+            if (signer.getSigningCertificateId() != null) {
+                signingCertificateService.excludeSignerLocally(signer.getSigningCertificateId());
+            }
             return toDto(signer, mapLiveDevices());
         }
         if (signer.getSigningCertificateId() != null) {
@@ -1128,6 +1148,7 @@ public class OcspSignerManagementService {
                 entity.getKeyAlgorithm(),
                 entity.getKeySize(),
                 entity.getSignatureAlgorithm(),
+                entity.isPrehashInJvm(),
                 List.copyOf(tokenDtos),
                 hasCsr,
                 entity.getCsrPem(),

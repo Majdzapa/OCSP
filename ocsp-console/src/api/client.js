@@ -168,7 +168,7 @@ export const createCryptoDevice = (req) => api.post('/crypto-devices', req).then
 export const updateCryptoDevice = (id, req) => api.put(`/crypto-devices/${id}`, req).then((r) => r.data);
 export const deleteCryptoDevice = (id) => api.delete(`/crypto-devices/${id}`).then((r) => r.data);
 export const activateCryptoDevice = (deviceId, pin) => api.post(`/crypto-devices/${encodeURIComponent(deviceId)}/activate`, { pin }).then((r) => r.data);
-export const deactivateCryptoDevice = (deviceId) => api.post(`/crypto-devices/${encodeURIComponent(deviceId)}/deactivate`).then((r) => r.data);
+export const deactivateCryptoDevice = (deviceId, scope = 'THIS_NODE') => api.post(`/crypto-devices/${encodeURIComponent(deviceId)}/deactivate`, null, { params: { scope } }).then((r) => r.data);
 export const syncCryptoDeviceKeys = (deviceId) => api.post(`/crypto-devices/${encodeURIComponent(deviceId)}/sync-keys`).then((r) => r.data);
 export const getOcspReadiness = () => axios.get('/ocsp/health', { validateStatus: (s) => s === 200 || s === 503 }).then((r) => ({ httpStatus: r.status, ...r.data }));
 // ---- First-Class OCSP Signers (HSM Tokens + Key + CSR + Cert) ----
@@ -189,7 +189,7 @@ export const importSignerKeyCertificate = (signerId, keyId, req) => api.post(`/s
 export const activateSignerKey = (signerId, keyId) => api.put(`/signers/${signerId}/keys/${keyId}/activate`).then((r) => r.data);
 export const deleteSignerKey = (signerId, keyId) => api.delete(`/signers/${signerId}/keys/${keyId}`).then((r) => r.data);
 export const activateSigner = (id) => api.put(`/signers/${id}/activate`).then((r) => r.data);
-export const deactivateSigner = (id) => api.put(`/signers/${id}/deactivate`).then((r) => r.data);
+export const deactivateSigner = (id, scope = 'ALL_NODES') => api.put(`/signers/${id}/deactivate`, null, { params: { scope } }).then((r) => r.data);
 // ---- Trusted CAs (Hot-reloaded mTLS Truststore) ----
 export const getTrustedCas = () => api.get('/trusted-cas').then((r) => r.data);
 export const importTrustedCa = (alias, certificatePem) => api.post('/trusted-cas', { alias, certificatePem }).then((r) => r.data);

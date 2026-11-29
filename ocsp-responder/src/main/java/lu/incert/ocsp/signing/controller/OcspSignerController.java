@@ -286,12 +286,14 @@ public class OcspSignerController {
         }
     }
 
-    @Operation(summary = "Deactivate an active OCSP Signer")
+    @Operation(summary = "Deactivate an active OCSP Signer (scope=ALL_NODES to persist & broadcast cluster-wide, or scope=THIS_NODE to pause in this JVM only)")
     @PutMapping("/{id}/deactivate")
     @PreAuthorize("hasPermission(null, 'SIGNING_CERT_DEACTIVATE')")
-    public ResponseEntity<?> deactivateSigner(@PathVariable Long id) {
+    public ResponseEntity<?> deactivateSigner(
+            @PathVariable Long id,
+            @RequestParam(name = "scope", defaultValue = "ALL_NODES") String scope) {
         try {
-            return ResponseEntity.ok(signerService.deactivateSigner(id));
+            return ResponseEntity.ok(signerService.deactivateSigner(id, scope));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {

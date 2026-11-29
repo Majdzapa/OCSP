@@ -225,7 +225,7 @@ public class MultiProviderOcspSigner implements OcspSigner {
                     candidateIds.add(port.providerId());
                 }
                 updated.add(CaSignerMatcher.MatchedSigner.of(
-                        new ProviderKeyRef(candidateIds.get(0), List.copyOf(candidateIds), rs.keyLabel()),
+                        new ProviderKeyRef(candidateIds.get(0), List.copyOf(candidateIds), rs.keyLabel(), rs.prehashInJvm()),
                         holder,
                         rs.signatureAlgorithm(),
                         rs.preferred()));
@@ -253,7 +253,7 @@ public class MultiProviderOcspSigner implements OcspSigner {
                                     "No active OCSP signing certificate is authorized for the requested Issuing CA (RFC 6960 §4.2.2.2)"));
             ProviderKeyRef ref = selected.target();
             ContentSigner cs = resolveFailoverProvider(ref)
-                    .createContentSigner(ref.keyLabel(), selected.algorithm());
+                    .createContentSigner(ref.keyLabel(), selected.algorithm(), ref.prehashInJvm());
             return new SigningSelection(selected.chain(), cs);
         }
 
@@ -294,9 +294,9 @@ public class MultiProviderOcspSigner implements OcspSigner {
         return state;
     }
 
-    private record ProviderKeyRef(String providerId, List<String> providerIds, String keyLabel) {
+    private record ProviderKeyRef(String providerId, List<String> providerIds, String keyLabel, boolean prehashInJvm) {
         ProviderKeyRef(String providerId, String keyLabel) {
-            this(providerId, List.of(providerId), keyLabel);
+            this(providerId, List.of(providerId), keyLabel, false);
         }
     }
 

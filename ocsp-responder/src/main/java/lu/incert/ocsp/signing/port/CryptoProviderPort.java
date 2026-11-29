@@ -82,8 +82,16 @@ public interface CryptoProviderPort extends AutoCloseable {
 
     byte[] sign(String keyLabel, String signatureAlgorithm, byte[] data);
 
+    default byte[] sign(String keyLabel, String signatureAlgorithm, byte[] data, Boolean prehashInJvmOverride) {
+        return sign(keyLabel, signatureAlgorithm, data);
+    }
+
     default ContentSigner createContentSigner(String keyLabel, String signatureAlgorithm) {
         return new BufferedContentSigner(signatureAlgorithm, bytes -> sign(keyLabel, signatureAlgorithm, bytes));
+    }
+
+    default ContentSigner createContentSigner(String keyLabel, String signatureAlgorithm, Boolean prehashInJvmOverride) {
+        return new BufferedContentSigner(signatureAlgorithm, bytes -> sign(keyLabel, signatureAlgorithm, bytes, prehashInJvmOverride));
     }
 
     @Override

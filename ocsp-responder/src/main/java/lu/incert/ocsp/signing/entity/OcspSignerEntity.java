@@ -58,6 +58,10 @@ public class OcspSignerEntity {
     @Builder.Default
     private String signatureAlgorithm = "SHA256withRSA";
 
+    @Column(name = "prehash_in_jvm", nullable = false)
+    @Builder.Default
+    private boolean prehashInJvm = false;
+
     @Column(name = "csr_pem", columnDefinition = "TEXT")
     private String csrPem;
 

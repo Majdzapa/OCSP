@@ -9,6 +9,7 @@ import lu.incert.ocsp.signing.dto.SigningCertificateDto;
 import lu.incert.ocsp.signing.entity.OcspKeyEntity;
 import lu.incert.ocsp.signing.entity.OcspSignerEntity;
 import lu.incert.ocsp.signing.entity.SigningCertificate;
+import lu.incert.ocsp.signing.event.ClusterControlBroadcastEvent;
 import lu.incert.ocsp.signing.port.ProviderCapabilities;
 import lu.incert.ocsp.signing.port.ProviderDeviceInfo;
 import lu.incert.ocsp.signing.repository.OcspKeyRepository;
@@ -410,6 +411,48 @@ public class SigningCertificateService {
                     event.providerId(), event.keyLabel(), event.signatureAlgorithm());
         }
         syncAllSignersWithHsm();
+        eventPublisher.publishEvent(new ClusterControlBroadcastEvent(
+                ClusterControlBroadcastEvent.ACTION_SIGNER_SYNC,
+                event.keyLabel() != null ? event.keyLabel() : "all",
+                ClusterControlBroadcastEvent.SCOPE_ALL_NODES
+        ));
+    }
+
+    /**
+     * Reloads active signing certificates from MariaDB into this node's in-memory {@link OcspSigner}.
+     * Called by the RabbitMQ cluster control fanout listener when another cluster node activates,
+     * rotates, or deactivates a signer/key.
+     */
+    @Transactional(readOnly = true)
+    public void reloadFromDatabase() {
+        List<SigningCertificate> activeList = repository.findAllByActiveTrueOrderByActivatedAtDesc();
+        if (!activeList.isEmpty()) {
+            SigningCertificate primary = activeList.get(0);
+            try {
+                X509CertificateHolder holder = parsePem(primary.getCertificatePem());
+                ocspSigner.updateActiveCertificate(
+                        primary.getProviderId(), primary.getKeyLabel(), holder, primary.getSignatureAlgorithm());
+            } catch (Exception e) {
+                log.warn("Failed reloading primary active signing certificate from DB: {}", e.getMessage());
+            }
+        }
+        syncAllSignersWithHsm();
+        log.info("Cluster sync reloaded {} active signing certificate(s) on this node", activeList.size());
+    }
+
+    /**
+     * Pauses a specific signing certificate ONLY in this JVM's in-memory {@link OcspSigner}
+     * (used for {@code scope=THIS_NODE} signer deactivation without affecting sibling cluster nodes or MariaDB).
+     */
+    @Transactional(readOnly = true)
+    public void excludeSignerLocally(Long signingCertificateId) {
+        if (signingCertificateId == null) {
+            return;
+        }
+        List<OcspSigner.RegisteredSigner> filtered = buildRegisteredSignerSnapshot(signingCertificateId);
+        ocspSigner.syncRegisteredSigners(filtered);
+        log.info("Paused signing certificate id={} locally on THIS NODE ONLY (remaining local active signers={})",
+                signingCertificateId, filtered.size());
     }
 
     public record SigningConfigurationChangedEvent(
@@ -429,22 +472,27 @@ public class SigningCertificateService {
     }
 
     private void syncAllSignersWithHsm() {
-        ocspSigner.syncRegisteredSigners(buildRegisteredSignerSnapshot());
+        ocspSigner.syncRegisteredSigners(buildRegisteredSignerSnapshot(null));
     }
 
-    private List<OcspSigner.RegisteredSigner> buildRegisteredSignerSnapshot() {
+    private List<OcspSigner.RegisteredSigner> buildRegisteredSignerSnapshot(Long excludeCertId) {
         Instant now = Instant.now();
         return repository.findAllByActiveTrueOrderByActivatedAtDesc().stream()
+                .filter(c -> excludeCertId == null || !excludeCertId.equals(c.getId()))
                 .filter(c -> c.getNotAfter() == null || !now.isAfter(c.getNotAfter()))
                 .map(c -> {
                     try {
                         List<String> orderedTokens = List.of(c.getProviderId());
+                        boolean prehashInJvm = false;
                         if (signerRepository != null && c.getId() != null) {
                             Optional<OcspSignerEntity> linked = signerRepository.findBySigningCertificateId(c.getId());
-                            if (linked.isPresent() && linked.get().getTokens() != null && !linked.get().getTokens().isEmpty()) {
-                                orderedTokens = linked.get().getTokens().stream()
-                                        .map(t -> t.getTokenDevice().getDeviceId())
-                                        .toList();
+                            if (linked.isPresent()) {
+                                prehashInJvm = linked.get().isPrehashInJvm();
+                                if (linked.get().getTokens() != null && !linked.get().getTokens().isEmpty()) {
+                                    orderedTokens = linked.get().getTokens().stream()
+                                            .map(t -> t.getTokenDevice().getDeviceId())
+                                            .toList();
+                                }
                             }
                         }
                         return new OcspSigner.RegisteredSigner(
@@ -453,7 +501,8 @@ public class SigningCertificateService {
                                 c.getKeyLabel(),
                                 parsePem(c.getCertificatePem()),
                                 c.isActive(),
-                                c.getSignatureAlgorithm()
+                                c.getSignatureAlgorithm(),
+                                prehashInJvm
                         );
                     } catch (Exception e) {
                         log.warn("Skipping unparseable signing certificate alias='{}': {}", c.getAlias(), e.getMessage());

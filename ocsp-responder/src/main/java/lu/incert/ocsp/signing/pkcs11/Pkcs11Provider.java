@@ -389,17 +389,22 @@ public final class Pkcs11Provider implements AutoCloseable {
     }
 
     public byte[] sign(String keyLabel, String signatureAlgorithm, byte[] data) {
+        return sign(keyLabel, signatureAlgorithm, data, null);
+    }
+
+    public byte[] sign(String keyLabel, String signatureAlgorithm, byte[] data, Boolean prehashInJvmOverride) {
         String cleanLabel = requireNonBlank(keyLabel, "keyLabel");
         String resolvedAlg = requireNonBlank(signatureAlgorithm, "signatureAlgorithm");
+        boolean effectivePrehash = prehashInJvmOverride != null ? prehashInJvmOverride : config.prehashInJvm();
         SignatureStrategy strategy = signatureStrategies.resolve(resolvedAlg);
-        assertSignatureMechanismSupported(strategy, resolvedAlg);
+        assertSignatureMechanismSupported(strategy, resolvedAlg, effectivePrehash);
 
         return sessionPool.withSession(session -> {
             CachedPrivateKey cached = cachedKeyHandles.get(cleanLabel);
             if (cached != null) {
                 validateCachedKeyType(cached.pkcs11KeyType(), strategy, resolvedAlg, cleanLabel);
                 try {
-                    return strategy.sign(library, session, cached.handle(), resolvedAlg, data, config.prehashInJvm());
+                    return strategy.sign(library, session, cached.handle(), resolvedAlg, data, effectivePrehash);
                 } catch (Pkcs11Exception e) {
                     if (e.getErrorCode() == Pkcs11Constants.CKR_OBJECT_HANDLE_INVALID
                             || e.getErrorCode() == Pkcs11Constants.CKR_KEY_HANDLE_INVALID) {
@@ -411,7 +416,7 @@ public final class Pkcs11Provider implements AutoCloseable {
             }
             CachedPrivateKey resolved = resolveAndCachePrivateKey(session, cleanLabel);
             validateCachedKeyType(resolved.pkcs11KeyType(), strategy, resolvedAlg, cleanLabel);
-            return strategy.sign(library, session, resolved.handle(), resolvedAlg, data, config.prehashInJvm());
+            return strategy.sign(library, session, resolved.handle(), resolvedAlg, data, effectivePrehash);
         });
     }
 
@@ -497,8 +502,12 @@ public final class Pkcs11Provider implements AutoCloseable {
     }
 
     private void assertSignatureMechanismSupported(SignatureStrategy strategy, String signatureAlgorithm) {
+        assertSignatureMechanismSupported(strategy, signatureAlgorithm, config.prehashInJvm());
+    }
+
+    private void assertSignatureMechanismSupported(SignatureStrategy strategy, String signatureAlgorithm, boolean prehashInJvm) {
         Map<Long, MechanismInfo> mechs = getSlotMechanisms();
-        long reqMech = strategy.requiredMechanism(signatureAlgorithm, config.prehashInJvm());
+        long reqMech = strategy.requiredMechanism(signatureAlgorithm, prehashInJvm);
         String mechName = Pkcs11Constants.mechanismName(reqMech);
         MechanismInfo info = mechs.get(reqMech);
         if (info == null || !info.supportsSign()) {

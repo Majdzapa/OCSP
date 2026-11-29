@@ -291,9 +291,14 @@ public final class Pkcs11jCryptoProviderAdapter implements CryptoProviderPort, A
 
     @Override
     public byte[] sign(String keyLabel, String signatureAlgorithm, byte[] data) {
+        return sign(keyLabel, signatureAlgorithm, data, null);
+    }
+
+    @Override
+    public byte[] sign(String keyLabel, String signatureAlgorithm, byte[] data, Boolean prehashInJvmOverride) {
         Pkcs11Provider provider = requireActive();
         try {
-            return provider.sign(keyLabel, signatureAlgorithm, data);
+            return provider.sign(keyLabel, signatureAlgorithm, data, prehashInJvmOverride);
         } catch (Pkcs11Exception e) {
             throw translatePkcs11Exception(e);
         }
@@ -303,6 +308,12 @@ public final class Pkcs11jCryptoProviderAdapter implements CryptoProviderPort, A
     public ContentSigner createContentSigner(String keyLabel, String signatureAlgorithm) {
         requireActive();
         return CryptoProviderPort.super.createContentSigner(keyLabel, signatureAlgorithm);
+    }
+
+    @Override
+    public ContentSigner createContentSigner(String keyLabel, String signatureAlgorithm, Boolean prehashInJvmOverride) {
+        requireActive();
+        return CryptoProviderPort.super.createContentSigner(keyLabel, signatureAlgorithm, prehashInJvmOverride);
     }
 
     @Override
