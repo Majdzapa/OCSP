@@ -110,3 +110,4 @@ public class EndpointObservationInterceptor implements HandlerInterceptor {
         return "shared";
     }
 }
+
