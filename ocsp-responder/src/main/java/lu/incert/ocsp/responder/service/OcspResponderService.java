@@ -13,6 +13,8 @@ import lu.incert.ocsp.signing.port.DeviceLockedException;
 import lu.incert.ocsp.signing.port.ProviderDeviceInfo;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ocsp.OCSPObjectIdentifiers;
@@ -20,6 +22,8 @@ import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.asn1.x509.Extensions;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.ocsp.*;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -43,16 +47,28 @@ public class OcspResponderService {
     private final OcspSigner signer;
     private final MeterRegistry meterRegistry;
     private final OcspResponderProperties properties;
+    private final ObservationRegistry observationRegistry;
 
     public OcspResponderService(
             CertificateStatusService statusService,
             OcspSigner signer,
             MeterRegistry meterRegistry,
             OcspResponderProperties properties) {
+        this(statusService, signer, meterRegistry, properties, ObservationRegistry.NOOP);
+    }
+
+    @Autowired
+    public OcspResponderService(
+            CertificateStatusService statusService,
+            OcspSigner signer,
+            MeterRegistry meterRegistry,
+            OcspResponderProperties properties,
+            @Autowired(required = false) ObservationRegistry observationRegistry) {
         this.statusService = statusService;
         this.signer = signer;
         this.meterRegistry = meterRegistry;
         this.properties = properties;
+        this.observationRegistry = observationRegistry != null ? observationRegistry : ObservationRegistry.NOOP;
     }
 
     public record OcspReadinessStatus(
@@ -154,33 +170,51 @@ public class OcspResponderService {
     /** Handles a DER-encoded OCSPRequest and always returns a DER-encoded OCSPResponse. */
     public byte[] handle(byte[] derRequest) {
         Timer.Sample sample = Timer.start(meterRegistry);
-        try {
-            return doHandle(derRequest);
+        Observation obs = Observation.createNotStarted("ocsp.responder.handle", observationRegistry)
+                .lowCardinalityKeyValue("ocsp.node.id", getNodeId());
+        String correlationId = MDC.get("correlationId");
+        if (correlationId != null && !correlationId.isBlank()) {
+            obs.highCardinalityKeyValue("correlation.id", correlationId);
+        }
+        obs.start();
+        try (Observation.Scope ignored = obs.openScope()) {
+            byte[] response = doHandle(derRequest, obs);
+            obs.lowCardinalityKeyValue("ocsp.response.status", "SUCCESSFUL");
+            return response;
         } catch (MalformedRequestException e) {
             log.warn("Malformed OCSP request: {}", e.getMessage());
             meterRegistry.counter("ocsp.request.error", "reason", "malformed").increment();
+            obs.lowCardinalityKeyValue("ocsp.response.status", "MALFORMED_REQUEST");
+            obs.error(e);
             return buildErrorResponse(OCSPRespBuilder.MALFORMED_REQUEST);
         } catch (UnauthorizedIssuerException e) {
             // RFC 6960 §2.3 / §4.2.2.2: no active signing certificate is authorized for the requested Issuing CA.
             // Return unsigned UNAUTHORIZED (6) without touching the HSM.
             log.warn("OCSP request unauthorized: {}", e.getMessage());
             meterRegistry.counter("ocsp.request.error", "reason", "unauthorized").increment();
+            obs.lowCardinalityKeyValue("ocsp.response.status", "UNAUTHORIZED");
+            obs.error(e);
             return buildErrorResponse(OCSPRespBuilder.UNAUTHORIZED);
         } catch (SignerNotConfiguredException | DeviceLockedException e) {
             // RFC 6960 tryLater: responder is up but signing certificate is missing or HSM device is LOCKED.
             log.warn("OCSP request not answered: {}", e.getMessage());
             meterRegistry.counter("ocsp.request.error", "reason", "no_signer").increment();
+            obs.lowCardinalityKeyValue("ocsp.response.status", "TRY_LATER");
+            obs.error(e);
             return buildErrorResponse(OCSPRespBuilder.TRY_LATER);
         } catch (Exception e) {
             log.error("OCSP processing error: {}", e.getMessage(), e);
             meterRegistry.counter("ocsp.request.error", "reason", "internal").increment();
+            obs.lowCardinalityKeyValue("ocsp.response.status", "INTERNAL_ERROR");
+            obs.error(e);
             return buildErrorResponse(OCSPRespBuilder.INTERNAL_ERROR);
         } finally {
+            obs.stop();
             sample.stop(meterRegistry.timer("ocsp.request.duration"));
         }
     }
 
-    private byte[] doHandle(byte[] derRequest) throws Exception {
+    private byte[] doHandle(byte[] derRequest, Observation obs) throws Exception {
         OCSPReq ocspReq = parseRequest(derRequest);
 
         Req[] requests = ocspReq.getRequestList();
@@ -193,6 +227,9 @@ public class OcspResponderService {
 
         Extension nonce = ocspReq.getExtension(OCSPObjectIdentifiers.id_pkix_ocsp_nonce);
         validateNonce(nonce);
+
+        obs.highCardinalityKeyValue("ocsp.cert_id.count", String.valueOf(requests.length));
+        obs.lowCardinalityKeyValue("ocsp.nonce.present", String.valueOf(nonce != null));
 
         Instant now = Instant.now();
         Date thisUpdate = Date.from(now);

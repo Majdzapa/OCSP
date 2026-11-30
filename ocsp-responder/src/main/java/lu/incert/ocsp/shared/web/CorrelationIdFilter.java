@@ -1,10 +1,13 @@
 package lu.incert.ocsp.shared.web;
 
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -15,16 +18,30 @@ import java.util.UUID;
 
 /**
  * Servlet filter that extracts or generates an {@code X-Correlation-Id} for every HTTP request,
- * binds it into SLF4J {@link MDC} under key {@code "correlationId"}, stores it as a request
- * attribute, echoes it in the {@code X-Correlation-Id} response header, and clears MDC on completion.
+ * binds it into SLF4J {@link MDC} under key {@code "correlationId"}, tags the active OpenTelemetry
+ * {@link Span} with {@code correlation.id}, echoes {@code X-Correlation-Id} and {@code X-Trace-Id}
+ * in the response headers, and clears MDC on completion.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
 public class CorrelationIdFilter extends OncePerRequestFilter {
 
     public static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
+    public static final String TRACE_ID_HEADER = "X-Trace-Id";
     public static final String MDC_CORRELATION_ID_KEY = "correlationId";
+    public static final String MDC_TRACE_ID_KEY = "traceId";
     private static final int MAX_CORRELATION_ID_LENGTH = 128;
+
+    private final Tracer tracer;
+
+    public CorrelationIdFilter() {
+        this(null);
+    }
+
+    @Autowired
+    public CorrelationIdFilter(@Autowired(required = false) Tracer tracer) {
+        this.tracer = tracer;
+    }
 
     @Override
     protected void doFilterInternal(
@@ -37,10 +54,29 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         request.setAttribute(MDC_CORRELATION_ID_KEY, correlationId);
         response.setHeader(CORRELATION_ID_HEADER, correlationId);
 
+        tagActiveSpanAndHeader(correlationId, response);
+
         try {
             filterChain.doFilter(request, response);
+            tagActiveSpanAndHeader(correlationId, response);
         } finally {
             MDC.remove(MDC_CORRELATION_ID_KEY);
+        }
+    }
+
+    private void tagActiveSpanAndHeader(String correlationId, HttpServletResponse response) {
+        String traceId = MDC.get(MDC_TRACE_ID_KEY);
+        if (tracer != null) {
+            Span currentSpan = tracer.currentSpan();
+            if (currentSpan != null) {
+                currentSpan.tag("correlation.id", correlationId);
+                if (traceId == null || traceId.isBlank()) {
+                    traceId = currentSpan.context().traceId();
+                }
+            }
+        }
+        if (traceId != null && !traceId.isBlank() && !response.isCommitted()) {
+            response.setHeader(TRACE_ID_HEADER, traceId);
         }
     }
 
@@ -81,4 +117,3 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         return cleaned;
     }
 }
-

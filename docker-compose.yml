@@ -169,6 +169,9 @@ services:
       HSM_ALLOWED_LIBRARY_DIRS: ${HSM_ALLOWED_LIBRARY_DIRS:-/usr/lib/softhsm,/usr/lib/x86_64-linux-gnu/softhsm,/usr/lib/aarch64-linux-gnu/softhsm,/opt/pkcs11j,/opt/hsm,/usr/safenet,/opt/utimaco}
       HSM_KEY_LABEL: ${HSM_KEY_LABEL:-ocsp-signing-key}
       SOFTHSM2_CONF: /etc/softhsm2/softhsm2.conf
+      OTEL_TRACES_EXPORT_ENABLED: ${OTEL_TRACES_EXPORT_ENABLED:-true}
+      OTEL_TRACES_ENDPOINT: ${OTEL_TRACES_ENDPOINT:-http://jaeger:4318/v1/traces}
+      OTEL_TRACES_SAMPLER_PROBABILITY: ${OTEL_TRACES_SAMPLER_PROBABILITY:-1.0}
     volumes:
       - hsm-tokens:/var/lib/softhsm/tokens
       - hsm-conf:/etc/softhsm2
@@ -179,6 +182,24 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+
+  # ============================================================
+  # Jaeger All-in-One (OpenTelemetry OTLP Collector + Jaeger UI)
+  #   - Jaeger UI:   http://localhost:16686
+  #   - OTLP gRPC:   localhost:4317
+  #   - OTLP HTTP:   http://localhost:4318/v1/traces
+  # ============================================================
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: ocsp-jaeger
+    restart: unless-stopped
+    networks: [ocsp-net]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
 
   # ============================================================
   # Keycloak IAM Service (OAuth2 / OIDC Provider for KEYCLOAK mode)

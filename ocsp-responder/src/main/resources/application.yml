@@ -84,6 +84,7 @@ spring:
       verify-hostname: ${RABBITMQ_SSL_VERIFY_HOSTNAME:true}
     listener:
       simple:
+        observation-enabled: true
         acknowledge-mode: auto
         default-requeue-rejected: false
         retry:
@@ -91,6 +92,8 @@ spring:
           initial-interval: 500ms
           multiplier: 2.0
           max-attempts: 3
+    template:
+      observation-enabled: true
 
   security:
     oauth2:
@@ -118,9 +121,25 @@ management:
     export:
       prometheus:
         enabled: true
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTEL_METRICS_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTEL_LOGS_EXPORT_ENABLED:false}
   tracing:
+    export:
+      otlp:
+        enabled: ${OTEL_TRACES_EXPORT_ENABLED:true}
     sampling:
-      probability: 1.0
+      probability: ${OTEL_TRACES_SAMPLER_PROBABILITY:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
 
 ocsp:
   rabbitmq:
@@ -164,4 +183,4 @@ logging:
     lu.incert.ocsp: INFO
     org.springframework.amqp: WARN
   pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{correlationId:-}] %-5level %logger{36} - %msg%n"
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [corr=%X{correlationId:-} trace=%X{traceId:-} span=%X{spanId:-}] %-5level %logger{36} - %msg%n"

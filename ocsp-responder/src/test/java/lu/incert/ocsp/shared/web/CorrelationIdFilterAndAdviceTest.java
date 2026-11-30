@@ -73,5 +73,26 @@ class CorrelationIdFilterAndAdviceTest {
                 .containsEntry("status", 400)
                 .containsEntry("path", "/api/v1/admin/signers/99/activate");
     }
+
+    @Test
+    void filterTagsActiveOpenTelemetrySpanWithCorrelationIdAndSetsXTraceIdHeader() throws Exception {
+        io.micrometer.tracing.Tracer tracer = org.mockito.Mockito.mock(io.micrometer.tracing.Tracer.class);
+        io.micrometer.tracing.Span span = org.mockito.Mockito.mock(io.micrometer.tracing.Span.class);
+        io.micrometer.tracing.TraceContext traceContext = org.mockito.Mockito.mock(io.micrometer.tracing.TraceContext.class);
+        org.mockito.Mockito.when(tracer.currentSpan()).thenReturn(span);
+        org.mockito.Mockito.when(span.context()).thenReturn(traceContext);
+        org.mockito.Mockito.when(traceContext.traceId()).thenReturn("4bf92f3577b34da6a3ce929d0e0e4736");
+
+        CorrelationIdFilter tracedFilter = new CorrelationIdFilter(tracer);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ocsp");
+        request.addHeader("X-Correlation-Id", "otel-corr-777");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        tracedFilter.doFilter(request, response, (req, res) -> {});
+
+        org.mockito.Mockito.verify(span, org.mockito.Mockito.atLeastOnce()).tag("correlation.id", "otel-corr-777");
+        assertThat(response.getHeader("X-Correlation-Id")).isEqualTo("otel-corr-777");
+        assertThat(response.getHeader("X-Trace-Id")).isEqualTo("4bf92f3577b34da6a3ce929d0e0e4736");
+    }
 }
 

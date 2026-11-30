@@ -69,10 +69,17 @@ public class SigningConfig {
         return providers;
     }
 
+    public OcspSigner multiProviderOcspSigner(PkcsProviders pkcsProviders) {
+        return multiProviderOcspSigner(pkcsProviders, io.micrometer.observation.ObservationRegistry.NOOP);
+    }
+
     @Bean
     @ConditionalOnProperty(name = "hsm.enabled", havingValue = "true", matchIfMissing = true)
-    public OcspSigner multiProviderOcspSigner(PkcsProviders pkcsProviders) {
-        return new MultiProviderOcspSigner(pkcsProviders, hsm.getKeyLabel());
+    public OcspSigner multiProviderOcspSigner(
+            PkcsProviders pkcsProviders,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            io.micrometer.observation.ObservationRegistry observationRegistry) {
+        return new MultiProviderOcspSigner(pkcsProviders, hsm.getKeyLabel(), observationRegistry);
     }
 
     @Bean

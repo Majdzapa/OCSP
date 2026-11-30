@@ -124,20 +124,27 @@ public class GlobalExceptionHandler {
             HttpServletRequest request,
             Map<String, String> details) {
         String correlationId = CorrelationIdFilter.currentCorrelationId(request);
+        String traceId = org.slf4j.MDC.get(CorrelationIdFilter.MDC_TRACE_ID_KEY);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("timestamp", Instant.now().toString());
         body.put("status", status.value());
         body.put("error", errorMessage);
         body.put("correlationId", correlationId);
+        if (traceId != null && !traceId.isBlank()) {
+            body.put("traceId", traceId);
+        }
         if (request != null && request.getRequestURI() != null) {
             body.put("path", request.getRequestURI());
         }
         if (details != null && !details.isEmpty()) {
             body.put("details", details);
         }
-        return ResponseEntity.status(status)
-                .header(CorrelationIdFilter.CORRELATION_ID_HEADER, correlationId)
-                .body(body);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(status)
+                .header(CorrelationIdFilter.CORRELATION_ID_HEADER, correlationId);
+        if (traceId != null && !traceId.isBlank()) {
+            builder.header(CorrelationIdFilter.TRACE_ID_HEADER, traceId);
+        }
+        return builder.body(body);
     }
 
     private static boolean isNotFoundMessage(String msg) {

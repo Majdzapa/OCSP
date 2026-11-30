@@ -7,8 +7,10 @@ import lu.incert.ocsp.status.dto.CertificateStatusUpdateCommand;
 import lu.incert.ocsp.status.repository.RevocationStatusRepository;
 import lu.incert.ocsp.shared.usecase.CanonicalizeSerialHexUseCase;
 import io.micrometer.core.instrument.MeterRegistry;
-import lombok.RequiredArgsConstructor;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -27,15 +29,44 @@ import java.util.Optional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class CertificateStatusService {
 
     private final RevocationStatusRepository repository;
     private final MeterRegistry meterRegistry;
+    private final ObservationRegistry observationRegistry;
+
+    public CertificateStatusService(RevocationStatusRepository repository, MeterRegistry meterRegistry) {
+        this(repository, meterRegistry, ObservationRegistry.NOOP);
+    }
+
+    @Autowired
+    public CertificateStatusService(
+            RevocationStatusRepository repository,
+            MeterRegistry meterRegistry,
+            @Autowired(required = false) ObservationRegistry observationRegistry) {
+        this.repository = repository;
+        this.meterRegistry = meterRegistry;
+        this.observationRegistry = observationRegistry != null ? observationRegistry : ObservationRegistry.NOOP;
+    }
 
     @Transactional(readOnly = true)
     public Optional<RevocationStatus> findByCertId(byte[] issuerNameHash, byte[] issuerKeyHash, byte[] serialNumber) {
-        return repository.findByCertId(issuerNameHash, issuerKeyHash, serialNumber);
+        Observation obs = Observation.createNotStarted("ocsp.status.lookup", observationRegistry);
+        if (serialNumber != null && serialNumber.length > 0) {
+            obs.highCardinalityKeyValue("ocsp.cert.serial_hex", HexFormat.of().formatHex(serialNumber));
+        }
+        obs.start();
+        try (Observation.Scope ignored = obs.openScope()) {
+            Optional<RevocationStatus> found = repository.findByCertId(issuerNameHash, issuerKeyHash, serialNumber);
+            String verdict = found.map(r -> r.getStatus() != null ? r.getStatus().name() : "UNKNOWN").orElse("UNKNOWN");
+            obs.lowCardinalityKeyValue("ocsp.cert.status", verdict);
+            return found;
+        } catch (RuntimeException e) {
+            obs.error(e);
+            throw e;
+        } finally {
+            obs.stop();
+        }
     }
 
     @Transactional(readOnly = true)

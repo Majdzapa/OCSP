@@ -7,11 +7,15 @@ import lu.incert.ocsp.signing.port.DeviceLockedException;
 import lu.incert.ocsp.signing.port.ProviderCapabilities;
 import lu.incert.ocsp.signing.port.ProviderDeviceInfo;
 import lu.incert.ocsp.signing.provider.PkcsProviders;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.ocsp.CertificateID;
 import org.bouncycastle.operator.ContentSigner;
 
+import java.io.OutputStream;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -29,6 +33,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class MultiProviderOcspSigner implements OcspSigner {
 
     private final PkcsProviders pkcsProviders;
+    private final ObservationRegistry observationRegistry;
     private volatile String activeProviderId;
     private volatile String activeKeyLabel;
 
@@ -36,7 +41,15 @@ public class MultiProviderOcspSigner implements OcspSigner {
     private final List<CaSignerMatcher.MatchedSigner<ProviderKeyRef>> registeredSigners = new CopyOnWriteArrayList<>();
 
     public MultiProviderOcspSigner(PkcsProviders pkcsProviders, String defaultKeyLabel) {
+        this(pkcsProviders, defaultKeyLabel, ObservationRegistry.NOOP);
+    }
+
+    public MultiProviderOcspSigner(
+            PkcsProviders pkcsProviders,
+            String defaultKeyLabel,
+            ObservationRegistry observationRegistry) {
         this.pkcsProviders = pkcsProviders;
+        this.observationRegistry = observationRegistry != null ? observationRegistry : ObservationRegistry.NOOP;
         this.activeProviderId = pkcsProviders.getDefaultProviderId();
         this.activeKeyLabel = defaultKeyLabel != null && !defaultKeyLabel.isBlank()
                 ? defaultKeyLabel.trim()
@@ -247,27 +260,84 @@ public class MultiProviderOcspSigner implements OcspSigner {
                     "No active signing certificate is configured (activate one under Signers / Signing Certificates)");
         }
         if (certId != null) {
-            List<CaSignerMatcher.MatchedSigner<ProviderKeyRef>> unlockedCandidates = registeredSigners.stream()
-                    .filter(s -> isAnyProviderUnlocked(s.target()))
-                    .toList();
-            java.util.Optional<CaSignerMatcher.MatchedSigner<ProviderKeyRef>> selectedOpt =
-                    CaSignerMatcher.selectBest(unlockedCandidates, certId);
-            if (selectedOpt.isEmpty()) {
-                selectedOpt = CaSignerMatcher.selectBest(registeredSigners, certId);
+            Observation selectObs = Observation.createNotStarted("ocsp.signer.select", observationRegistry).start();
+            try (Observation.Scope ignored = selectObs.openScope()) {
+                List<CaSignerMatcher.MatchedSigner<ProviderKeyRef>> unlockedCandidates = registeredSigners.stream()
+                        .filter(s -> isAnyProviderUnlocked(s.target()))
+                        .toList();
+                java.util.Optional<CaSignerMatcher.MatchedSigner<ProviderKeyRef>> selectedOpt =
+                        CaSignerMatcher.selectBest(unlockedCandidates, certId);
+                if (selectedOpt.isEmpty()) {
+                    selectedOpt = CaSignerMatcher.selectBest(registeredSigners, certId);
+                }
+                CaSignerMatcher.MatchedSigner<ProviderKeyRef> selected = selectedOpt
+                        .orElseThrow(() -> new UnauthorizedIssuerException(
+                                "No active OCSP signing certificate is authorized for the requested Issuing CA (RFC 6960 §4.2.2.2)"));
+                ProviderKeyRef ref = selected.target();
+                CryptoProviderPort provider = resolveFailoverProvider(ref);
+                selectObs.lowCardinalityKeyValue("ocsp.signer.provider_id", provider.providerId())
+                        .lowCardinalityKeyValue("ocsp.signer.algorithm", selected.algorithm())
+                        .lowCardinalityKeyValue("ocsp.signer.prehash_in_jvm", String.valueOf(ref.prehashInJvm()))
+                        .highCardinalityKeyValue("ocsp.signer.key_label", ref.keyLabel());
+
+                ContentSigner delegate = provider.createContentSigner(
+                        ref.keyLabel(), selected.algorithm(), ref.prehashInJvm());
+                ContentSigner observedSigner = observeContentSigner(
+                        delegate, provider.providerId(), ref.keyLabel(), selected.algorithm(), ref.prehashInJvm());
+                return new SigningSelection(selected.chain(), observedSigner);
+            } catch (Exception e) {
+                selectObs.error(e);
+                throw e;
+            } finally {
+                selectObs.stop();
             }
-            CaSignerMatcher.MatchedSigner<ProviderKeyRef> selected = selectedOpt
-                    .orElseThrow(() -> new UnauthorizedIssuerException(
-                            "No active OCSP signing certificate is authorized for the requested Issuing CA (RFC 6960 §4.2.2.2)"));
-            ProviderKeyRef ref = selected.target();
-            ContentSigner cs = resolveFailoverProvider(ref)
-                    .createContentSigner(ref.keyLabel(), selected.algorithm(), ref.prehashInJvm());
-            return new SigningSelection(selected.chain(), cs);
         }
 
         DefaultSignerState fallback = requireState();
-        ContentSigner cs = resolveFailoverProvider(fallback.target())
-                .createContentSigner(fallback.target().keyLabel(), fallback.algorithm());
-        return new SigningSelection(fallback.chain(), cs);
+        CryptoProviderPort provider = resolveFailoverProvider(fallback.target());
+        ContentSigner delegate = provider.createContentSigner(fallback.target().keyLabel(), fallback.algorithm());
+        ContentSigner observedSigner = observeContentSigner(
+                delegate, provider.providerId(), fallback.target().keyLabel(), fallback.algorithm(), fallback.target().prehashInJvm());
+        return new SigningSelection(fallback.chain(), observedSigner);
+    }
+
+    private ContentSigner observeContentSigner(
+            ContentSigner delegate,
+            String providerId,
+            String keyLabel,
+            String algorithm,
+            boolean prehashInJvm) {
+        return new ContentSigner() {
+            @Override
+            public AlgorithmIdentifier getAlgorithmIdentifier() {
+                return delegate.getAlgorithmIdentifier();
+            }
+
+            @Override
+            public OutputStream getOutputStream() {
+                return delegate.getOutputStream();
+            }
+
+            @Override
+            public byte[] getSignature() {
+                Observation signObs = Observation.createNotStarted("ocsp.hsm.sign", observationRegistry)
+                        .lowCardinalityKeyValue("ocsp.signer.provider_id", providerId)
+                        .lowCardinalityKeyValue("ocsp.signer.algorithm", algorithm)
+                        .lowCardinalityKeyValue("ocsp.signer.prehash_in_jvm", String.valueOf(prehashInJvm))
+                        .highCardinalityKeyValue("ocsp.signer.key_label", keyLabel)
+                        .start();
+                try (Observation.Scope ignored = signObs.openScope()) {
+                    byte[] sig = delegate.getSignature();
+                    signObs.highCardinalityKeyValue("ocsp.signature.bytes", String.valueOf(sig != null ? sig.length : 0));
+                    return sig;
+                } catch (RuntimeException e) {
+                    signObs.error(e);
+                    throw e;
+                } finally {
+                    signObs.stop();
+                }
+            }
+        };
     }
 
     private boolean isAnyProviderUnlocked(ProviderKeyRef ref) {
