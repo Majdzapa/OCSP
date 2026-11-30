@@ -4,8 +4,8 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Full projection of an OCSP Signer aggregate root, including its active {@link OcspKeyDto},
- * full list of keys owned by this signer ({@code keys} for EJBCA zero-downtime key rotation),
+ * Full projection of an OCSP Signer aggregate root, including its list of keys ({@code keys} —
+ * at most one active key per HSM Token, allowing multiple active keys across different tokens),
  * ordered HSM Tokens ({@code ocsp_signer_tokens}), generated CSR, and imported X.509 certificate.
  */
 public record SignerDto(
@@ -14,8 +14,6 @@ public record SignerDto(
         String name,
         String status,
         String subjectDn,
-        Long keyId,
-        OcspKeyDto key,
         List<OcspKeyDto> keys,
         String keyLabel,
         String keyAlgorithm,

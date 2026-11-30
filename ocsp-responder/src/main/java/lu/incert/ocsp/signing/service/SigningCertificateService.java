@@ -325,19 +325,16 @@ public class SigningCertificateService {
             }
         }
 
-        // EJBCA rule: at most ONE active signing key/certificate per HSM token (and per Issuing CA)
+        // EJBCA rule: at most ONE active signing key/certificate per HSM token
         for (SigningCertificate existing : repository.findAllByActiveTrueOrderByActivatedAtDesc()) {
             if (!existing.getId().equals(target.getId())) {
-                boolean sameIssuer = existing.getIssuerDn() != null && existing.getIssuerDn().equals(target.getIssuerDn());
                 boolean sameToken = java.util.Objects.equals(
                         resolveProviderId(existing.getProviderId()), resolveProviderId(target.getProviderId()));
-                boolean sameKey = existing.getKeyLabel() != null && existing.getKeyLabel().equals(target.getKeyLabel())
-                        && sameToken;
-                if (sameIssuer || sameToken || sameKey) {
+                if (sameToken) {
                     existing.setActive(false);
                     repository.save(existing);
-                    log.info("Auto-deactivated superseded signing certificate id={}, alias='{}' (sameIssuer={}, sameToken={}, sameKey={})",
-                            existing.getId(), existing.getAlias(), sameIssuer, sameToken, sameKey);
+                    log.info("Auto-deactivated superseded signing certificate id={}, alias='{}' on same HSM token '{}'",
+                            existing.getId(), existing.getAlias(), target.getProviderId());
                 }
             }
         }
@@ -484,12 +481,25 @@ public class SigningCertificateService {
                     try {
                         List<String> orderedTokens = List.of(c.getProviderId());
                         boolean prehashInJvm = false;
-                        if (signerRepository != null && c.getId() != null) {
-                            Optional<OcspSignerEntity> linked = signerRepository.findBySigningCertificateId(c.getId());
-                            if (linked.isPresent()) {
-                                prehashInJvm = linked.get().isPrehashInJvm();
-                                if (linked.get().getTokens() != null && !linked.get().getTokens().isEmpty()) {
-                                    orderedTokens = linked.get().getTokens().stream()
+                        boolean preferred = c.isActive();
+                        OcspSignerEntity linkedSigner = null;
+                        if (keyRepository != null && c.getId() != null) {
+                            linkedSigner = keyRepository.findBySigningCertificateId(c.getId())
+                                    .map(OcspKeyEntity::getSigner)
+                                    .orElse(null);
+                        }
+                        if (linkedSigner == null && signerRepository != null && c.getId() != null) {
+                            linkedSigner = signerRepository.findBySigningCertificateId(c.getId()).orElse(null);
+                        }
+                        if (linkedSigner != null) {
+                            prehashInJvm = linkedSigner.isPrehashInJvm();
+                            if (linkedSigner.getTokens() != null && !linkedSigner.getTokens().isEmpty()) {
+                                String primaryTokenId = linkedSigner.getTokens().get(0).getTokenDevice().getDeviceId();
+                                preferred = c.getProviderId() != null && c.getProviderId().equals(primaryTokenId);
+                                if (linkedSigner.getSigningCertificateId() != null
+                                        && linkedSigner.getSigningCertificateId().equals(c.getId())
+                                        && (keyRepository == null || keyRepository.findBySigningCertificateId(c.getId()).isEmpty())) {
+                                    orderedTokens = linkedSigner.getTokens().stream()
                                             .map(t -> t.getTokenDevice().getDeviceId())
                                             .toList();
                                 }
@@ -500,7 +510,7 @@ public class SigningCertificateService {
                                 orderedTokens,
                                 c.getKeyLabel(),
                                 parsePem(c.getCertificatePem()),
-                                c.isActive(),
+                                preferred,
                                 c.getSignatureAlgorithm(),
                                 prehashInJvm
                         );

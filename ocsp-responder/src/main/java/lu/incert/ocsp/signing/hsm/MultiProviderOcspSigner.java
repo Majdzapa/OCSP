@@ -247,10 +247,17 @@ public class MultiProviderOcspSigner implements OcspSigner {
                     "No active signing certificate is configured (activate one under Signers / Signing Certificates)");
         }
         if (certId != null) {
-            CaSignerMatcher.MatchedSigner<ProviderKeyRef> selected =
-                    CaSignerMatcher.selectBest(registeredSigners, certId)
-                            .orElseThrow(() -> new UnauthorizedIssuerException(
-                                    "No active OCSP signing certificate is authorized for the requested Issuing CA (RFC 6960 §4.2.2.2)"));
+            List<CaSignerMatcher.MatchedSigner<ProviderKeyRef>> unlockedCandidates = registeredSigners.stream()
+                    .filter(s -> isAnyProviderUnlocked(s.target()))
+                    .toList();
+            java.util.Optional<CaSignerMatcher.MatchedSigner<ProviderKeyRef>> selectedOpt =
+                    CaSignerMatcher.selectBest(unlockedCandidates, certId);
+            if (selectedOpt.isEmpty()) {
+                selectedOpt = CaSignerMatcher.selectBest(registeredSigners, certId);
+            }
+            CaSignerMatcher.MatchedSigner<ProviderKeyRef> selected = selectedOpt
+                    .orElseThrow(() -> new UnauthorizedIssuerException(
+                            "No active OCSP signing certificate is authorized for the requested Issuing CA (RFC 6960 §4.2.2.2)"));
             ProviderKeyRef ref = selected.target();
             ContentSigner cs = resolveFailoverProvider(ref)
                     .createContentSigner(ref.keyLabel(), selected.algorithm(), ref.prehashInJvm());
@@ -261,6 +268,25 @@ public class MultiProviderOcspSigner implements OcspSigner {
         ContentSigner cs = resolveFailoverProvider(fallback.target())
                 .createContentSigner(fallback.target().keyLabel(), fallback.algorithm());
         return new SigningSelection(fallback.chain(), cs);
+    }
+
+    private boolean isAnyProviderUnlocked(ProviderKeyRef ref) {
+        List<String> candidates = (ref.providerIds() != null && !ref.providerIds().isEmpty())
+                ? ref.providerIds()
+                : List.of(ref.providerId());
+        for (String pid : candidates) {
+            try {
+                CryptoProviderPort port = pkcsProviders.getProvider(pid);
+                if (port instanceof ActivatableCryptoProvider act) {
+                    if (act.activationState() == DeviceActivationState.ACTIVE) {
+                        return true;
+                    }
+                } else if (port.getDeviceInfo().healthy()) {
+                    return true;
+                }
+            } catch (Exception ignored) {}
+        }
+        return false;
     }
 
     /**

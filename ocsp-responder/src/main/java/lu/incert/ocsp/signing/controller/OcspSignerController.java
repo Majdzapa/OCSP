@@ -244,12 +244,27 @@ public class OcspSignerController {
         }
     }
 
-    @Operation(summary = "Atomically activate a specific key under an OCSP Signer (max 1 active key per Signer & per Token)")
+    @Operation(summary = "Atomically activate a specific key under an OCSP Signer (max 1 active key per HSM Token)")
     @PutMapping("/{id}/keys/{keyId}/activate")
     @PreAuthorize("hasPermission(null, 'SIGNING_CERT_ACTIVATE')")
     public ResponseEntity<?> activateSignerKey(@PathVariable Long id, @PathVariable Long keyId) {
         try {
             return ResponseEntity.ok(signerService.activateKey(id, keyId));
+        } catch (IllegalArgumentException e) {
+            HttpStatus status = e.getMessage() != null && (e.getMessage().startsWith("Signer not found") || e.getMessage().startsWith("Key not found"))
+                    ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
+            return ResponseEntity.status(status).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @Operation(summary = "Deactivate a specific active key under an OCSP Signer")
+    @PutMapping("/{id}/keys/{keyId}/deactivate")
+    @PreAuthorize("hasPermission(null, 'SIGNING_CERT_DEACTIVATE')")
+    public ResponseEntity<?> deactivateSignerKey(@PathVariable Long id, @PathVariable Long keyId) {
+        try {
+            return ResponseEntity.ok(signerService.deactivateKey(id, keyId));
         } catch (IllegalArgumentException e) {
             HttpStatus status = e.getMessage() != null && (e.getMessage().startsWith("Signer not found") || e.getMessage().startsWith("Key not found"))
                     ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;

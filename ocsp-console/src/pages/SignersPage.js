@@ -70,6 +70,7 @@ import {
     importSignerCertificate,
     importSignerKeyCertificate,
     activateSignerKey,
+    deactivateSignerKey,
     deleteSignerKey,
     activateSigner,
     deactivateSigner,
@@ -321,12 +322,13 @@ export const SignersPage = () => {
     };
 
     const openEdit = (s) => {
+        const primaryKey = (s.keys || []).find((k) => k.active || k.status === 'ACTIVE') || (s.keys || [])[0] || null;
         setEditingId(s.id);
         setCode(s.code);
         setName(s.name);
         setSubjectDn(s.subjectDn);
-        setUseExistingKey(Boolean(s.keyId));
-        setSelectedKeyId(s.keyId ? String(s.keyId) : '');
+        setUseExistingKey(Boolean(primaryKey));
+        setSelectedKeyId(primaryKey ? String(primaryKey.id) : '');
         setKeyLabel(s.keyLabel);
         setKeyAlgorithm(s.keyAlgorithm || 'RSA');
         setKeySize(String(s.keySize || 3072));
@@ -521,10 +523,24 @@ export const SignersPage = () => {
             setSaving(true);
             setError(null);
             await activateSignerKey(signerId, keyId);
-            setSuccess(`Switched active key to '${keyAlias}' (Key #${keyId}). Previous active key was automatically deactivated.`);
+            setSuccess(`Activated key '${keyAlias}' (Key #${keyId}) on its HSM token.`);
             await fetchAll();
         } catch (err) {
             setError(err?.response?.data?.error || err?.message || 'Failed to activate key');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleDeactivateKey = async (signerId, keyId, keyAlias) => {
+        try {
+            setSaving(true);
+            setError(null);
+            await deactivateSignerKey(signerId, keyId);
+            setSuccess(`Deactivated key '${keyAlias}' (Key #${keyId}).`);
+            await fetchAll();
+        } catch (err) {
+            setError(err?.response?.data?.error || err?.message || 'Failed to deactivate key');
         } finally {
             setSaving(false);
         }
@@ -899,9 +915,11 @@ export const SignersPage = () => {
                                         <Table.Tbody>
                                             {signers.map((s) => {
                                                 const anyTokenActive = (s.tokens || []).some((t) => t.activationState === 'ACTIVE');
-                                                const signerKeys = s.keys || (s.key ? [s.key] : []);
+                                                const signerKeys = s.keys || [];
+                                                const activeSignerKeys = signerKeys.filter((k) => k.status === 'ACTIVE' || k.active);
+                                                const primaryKey = activeSignerKeys[0] || signerKeys[0] || null;
                                                 const isExpanded = Boolean(expandedSignerIds[s.id]);
-                                                const keyStatus = s.key?.status || (anyTokenActive ? 'INACTIVE' : 'UNAVAILABLE');
+                                                const keyStatus = primaryKey?.status || (anyTokenActive ? 'INACTIVE' : 'UNAVAILABLE');
                                                 return (
                                                     <React.Fragment key={s.id}>
                                                         <Table.Tr
@@ -954,7 +972,12 @@ export const SignersPage = () => {
                                                             <Table.Td>
                                                                 <Stack gap={4}>
                                                                     <Group gap={5} wrap="nowrap">
-                                                                        <KeyStatusBadge status={s.key ? keyStatus : 'UNAVAILABLE'} />
+                                                                        <KeyStatusBadge status={primaryKey ? keyStatus : 'UNAVAILABLE'} />
+                                                                        {activeSignerKeys.length > 1 && (
+                                                                            <Badge size="xs" color="green" variant="light">
+                                                                                {activeSignerKeys.length} ACTIVE
+                                                                            </Badge>
+                                                                        )}
                                                                         <Badge size="xs" color="cyan" variant="light">
                                                                             {s.keyAlgorithm} {s.keySize}
                                                                         </Badge>
@@ -1175,7 +1198,7 @@ export const SignersPage = () => {
                                                                                                             </Button>
                                                                                                         )}
                                                                                                         {isAdmin && k.hasCertificate && !isKeyActive && (
-                                                                                                            <Tooltip label={disabledByToken ? 'Token is deactivated — activate token first' : 'Switch active key to this key (zero-downtime rollover)'}>
+                                                                                                            <Tooltip label={disabledByToken ? 'Token is deactivated — activate token first' : 'Activate this key on its HSM token (max 1 active key per token)'}>
                                                                                                                 <Button
                                                                                                                     size="compact-xs"
                                                                                                                     variant="filled"
@@ -1187,6 +1210,17 @@ export const SignersPage = () => {
                                                                                                                     Set Active
                                                                                                                 </Button>
                                                                                                             </Tooltip>
+                                                                                                        )}
+                                                                                                        {isAdmin && isKeyActive && (
+                                                                                                            <Button
+                                                                                                                size="compact-xs"
+                                                                                                                variant="light"
+                                                                                                                color="orange"
+                                                                                                                loading={saving}
+                                                                                                                onClick={() => handleDeactivateKey(s.id, k.id, k.keyLabel)}
+                                                                                                            >
+                                                                                                                Deactivate
+                                                                                                            </Button>
                                                                                                         )}
                                                                                                         {isAdmin && !isKeyActive && (
                                                                                                             <Tooltip label="Delete inactive key">

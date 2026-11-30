@@ -772,7 +772,7 @@ export const SigningCertificatesPage = () => {
                             <Badge size="xs" color="teal">{s.signatureAlgorithm}</Badge>
                           </Group>
                           <Text size="xs">Signer Code (UUID): <Code>{s.code}</Code></Text>
-                          <Text size="xs">HSM Private Key Label (UUID): <Code>{s.keyLabel}</Code> ({s.keyAlgorithm} {s.keySize}{s.key ? ` · Key #${s.key.id}` : ''})</Text>
+                          <Text size="xs">HSM Private Key Label (UUID): <Code>{s.keyLabel}</Code> ({s.keyAlgorithm} {s.keySize}{(s.keys || [])[0] ? ` · Key #${s.keys[0].id}` : ''})</Text>
                           <Text size="xs">HSM Tokens: {(s.tokens || []).map((t) => `${t.deviceId} [${t.role} · ${t.activationState}]`).join(', ')}</Text>
                         </Stack>
                       </Paper>

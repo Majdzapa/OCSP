@@ -187,6 +187,7 @@ export const linkTokenToSigner = (signerId, deviceId) => api.post(`/signers/${si
 export const unlinkTokenFromSigner = (signerId, deviceId) => api.delete(`/signers/${signerId}/tokens/${encodeURIComponent(deviceId)}`).then((r) => r.data);
 export const importSignerKeyCertificate = (signerId, keyId, req) => api.post(`/signers/${signerId}/keys/${keyId}/cert`, req).then((r) => r.data);
 export const activateSignerKey = (signerId, keyId) => api.put(`/signers/${signerId}/keys/${keyId}/activate`).then((r) => r.data);
+export const deactivateSignerKey = (signerId, keyId) => api.put(`/signers/${signerId}/keys/${keyId}/deactivate`).then((r) => r.data);
 export const deleteSignerKey = (signerId, keyId) => api.delete(`/signers/${signerId}/keys/${keyId}`).then((r) => r.data);
 export const activateSigner = (id) => api.put(`/signers/${id}/activate`).then((r) => r.data);
 export const deactivateSigner = (id, scope = 'ALL_NODES') => api.put(`/signers/${id}/deactivate`, null, { params: { scope } }).then((r) => r.data);

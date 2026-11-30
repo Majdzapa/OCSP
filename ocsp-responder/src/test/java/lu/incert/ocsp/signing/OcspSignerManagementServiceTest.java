@@ -160,7 +160,7 @@ class OcspSignerManagementServiceTest {
 
         assertThat(created.id()).isEqualTo(1L);
         assertThat(created.status()).isEqualTo("DRAFT");
-        assertThat(created.key()).isNull();
+        assertThat(created.keys()).isEmpty();
         assertThat(created.tokens()).hasSize(2);
         assertThat(created.tokens().get(0).deviceId()).isEqualTo("softhsm-primary");
         assertThat(created.tokens().get(0).role()).isEqualTo("PRIMARY");
@@ -182,9 +182,9 @@ class OcspSignerManagementServiceTest {
 
         // GET /signer/1 now includes the linked Key entity from DB with 0 HSM calls
         SignerDto withKey = service.getById(1L);
-        assertThat(withKey.keyId()).isEqualTo(50L);
-        assertThat(withKey.key()).isNotNull();
-        assertThat(withKey.key().publicKeySha1()).isEqualTo(csrRes.publicKeySha1());
+        assertThat(withKey.keys()).hasSize(1);
+        assertThat(withKey.keys().get(0).id()).isEqualTo(50L);
+        assertThat(withKey.keys().get(0).publicKeySha1()).isEqualTo(csrRes.publicKeySha1());
 
         // 3. POST /signer/1/cert -> imports certificate with ZERO ocspSigner.importCertificateToToken calls!
         Instant notBefore = Instant.now().minus(1, ChronoUnit.DAYS);
@@ -265,7 +265,8 @@ class OcspSignerManagementServiceTest {
                 List.of("softhsm-primary")
         ));
 
-        assertThat(bound.keyId()).isEqualTo(77L);
+        assertThat(bound.keys()).hasSize(1);
+        assertThat(bound.keys().get(0).id()).isEqualTo(77L);
         assertThat(bound.keyLabel()).isEqualTo("550e8400-e29b-41d4-a716-446655440000");
         assertThat(bound.keyAlgorithm()).isEqualTo("EC");
         assertThat(bound.keySize()).isEqualTo(256);
@@ -455,6 +456,7 @@ class OcspSignerManagementServiceTest {
         when(signerRepository.save(any(OcspSignerEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(keyRepository.findById(302L)).thenReturn(Optional.of(key2));
         when(keyRepository.findAllBySigner_IdOrderByIdDesc(7L)).thenReturn(List.of(key2, key1));
+        when(keyRepository.findAllByTokenDevice_IdOrderByIdDesc(tokenPrimary.getId())).thenReturn(List.of(key2, key1));
         when(keyRepository.save(any(OcspKeyEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(ocspSigner.listProviders()).thenReturn(List.of(
                 new ProviderDeviceInfo("softhsm-primary", "PKCS11J", "/usr/lib/softhsm/libsofthsm2.so", null,
@@ -465,13 +467,39 @@ class OcspSignerManagementServiceTest {
                 .active(true).activatedAt(Instant.now()).build());
 
         SignerDto switched = service.activateKey(7L, 302L);
-        assertThat(switched.keyId()).isEqualTo(302L);
         assertThat(switched.keyLabel()).isEqualTo("key-next-2");
         assertThat(key2.isActive()).isTrue();
         assertThat(key1.isActive()).isFalse();
         assertThat(switched.keys()).hasSize(2);
         assertThat(switched.keys().stream().filter(k -> "ACTIVE".equals(k.status())).count()).isEqualTo(1);
         assertThat(switched.keys().stream().filter(k -> "READY".equals(k.status())).count()).isEqualTo(1);
+
+        // Now add a 3rd key on tokenFailover (softhsm-secondary): activating it keeps key2 ACTIVE on tokenPrimary!
+        OcspKeyEntity key3OnFailover = OcspKeyEntity.builder()
+                .id(303L).keyLabel("key-secondary-3").tokenDevice(tokenFailover)
+                .keyAlgorithm("RSA").keySize(2048).publicKeyPem("PEM3").publicKeySha1("333")
+                .certificatePem(sampleCertPem).certNotAfter(Instant.now().plus(90, ChronoUnit.DAYS))
+                .signingCertificateId(63L).active(false).signer(signer).build();
+        signer.getTokens().add(lu.incert.ocsp.signing.entity.OcspSignerTokenEntity.builder()
+                .id(71L).signer(signer).tokenDevice(tokenFailover).priorityOrder(1).role("FAILOVER").build());
+
+        when(keyRepository.findById(303L)).thenReturn(Optional.of(key3OnFailover));
+        when(keyRepository.findAllBySigner_IdOrderByIdDesc(7L)).thenReturn(List.of(key3OnFailover, key2, key1));
+        when(keyRepository.findAllByTokenDevice_IdOrderByIdDesc(tokenFailover.getId())).thenReturn(List.of(key3OnFailover));
+        when(ocspSigner.listProviders()).thenReturn(List.of(
+                new ProviderDeviceInfo("softhsm-primary", "PKCS11J", "/usr/lib/softhsm/libsofthsm2.so", null,
+                        "ocsp-signing", 101L, "ACTIVE", true, "ACTIVE", List.of(), Map.of()),
+                new ProviderDeviceInfo("softhsm-secondary", "PKCS11J", "/usr/lib/softhsm/libsofthsm2.so", null,
+                        "ocsp-signing-2", 202L, "ACTIVE", true, "ACTIVE", List.of(), Map.of())
+        ));
+        when(signingCertificateService.activate(63L)).thenReturn(SigningCertificateDto.builder()
+                .id(63L).alias("rollover-signer-k303").signatureAlgorithm("SHA256withRSA")
+                .active(true).activatedAt(Instant.now()).build());
+
+        SignerDto multiActive = service.activateKey(7L, 303L);
+        assertThat(key2.isActive()).isTrue();
+        assertThat(key3OnFailover.isActive()).isTrue();
+        assertThat(multiActive.keys().stream().filter(k -> "ACTIVE".equals(k.status())).count()).isEqualTo(2);
     }
 
     @Test

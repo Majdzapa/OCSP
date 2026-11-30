@@ -63,6 +63,7 @@ import {
     unlinkTokenFromSigner,
     importSignerKeyCertificate,
     activateSignerKey,
+    deactivateSignerKey,
     deleteSignerKey,
     activateSigner,
     deactivateSigner,
@@ -116,7 +117,7 @@ function shortLabel(text, max = 22) {
  */
 function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectToken }) {
     const tokens = signer.tokens || [];
-    const keys = signer.keys || (signer.key ? [signer.key] : []);
+    const keys = signer.keys || [];
 
     const colX = { signer: 24, token: 300, key: 585, cert: 875 };
     const boxW = { signer: 210, token: 215, key: 220, cert: 215 };
@@ -508,7 +509,7 @@ export const SignerDetailPage = () => {
     }, [fetchSigner]);
 
     const signerKeys = useMemo(
-        () => (signer ? (signer.keys || (signer.key ? [signer.key] : [])) : []),
+        () => (signer ? (signer.keys || []) : []),
         [signer]
     );
     const selectedKey = useMemo(
@@ -581,10 +582,24 @@ export const SignerDetailPage = () => {
             setSaving(true);
             setError(null);
             await activateSignerKey(signer.id, keyObj.id);
-            setSuccess(`Activated Key #${keyObj.id} ('${keyObj.keyLabel}') — any previously active key on this signer/token was deactivated.`);
+            setSuccess(`Activated Key #${keyObj.id} ('${keyObj.keyLabel}') on token '${keyObj.tokenDeviceCode || 'HSM'}' — any previously active key on that same token was deactivated.`);
             await fetchSigner();
         } catch (err) {
             setError(err?.response?.data?.error || err?.message || 'Failed to activate key');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleDeactivateKey = async (keyObj) => {
+        try {
+            setSaving(true);
+            setError(null);
+            await deactivateSignerKey(signer.id, keyObj.id);
+            setSuccess(`Deactivated Key #${keyObj.id} ('${keyObj.keyLabel}').`);
+            await fetchSigner();
+        } catch (err) {
+            setError(err?.response?.data?.error || err?.message || 'Failed to deactivate key');
         } finally {
             setSaving(false);
         }
@@ -949,6 +964,17 @@ export const SignerDetailPage = () => {
                                             Set Active
                                         </Button>
                                     )}
+                                    {isAdmin && (selectedKey.status === 'ACTIVE' || selectedKey.active) && (
+                                        <Button
+                                            size="compact-xs"
+                                            variant="light"
+                                            color="orange"
+                                            loading={saving}
+                                            onClick={() => handleDeactivateKey(selectedKey)}
+                                        >
+                                            Deactivate Key
+                                        </Button>
+                                    )}
                                 </Group>
                             </Group>
                         </Paper>
@@ -1085,7 +1111,7 @@ export const SignerDetailPage = () => {
                         <Group gap="xs">
                             <IconKey size={18} color="#818cf8" />
                             <Title order={4} c="white">Keys Owned by This Signer ({signerKeys.length})</Title>
-                            <Badge size="xs" color="teal" variant="light">MAX 1 ACTIVE KEY</Badge>
+                            <Badge size="xs" color="teal" variant="light">MAX 1 ACTIVE KEY PER TOKEN</Badge>
                         </Group>
                         {canOperate && (
                             <Group gap="xs">
@@ -1224,6 +1250,17 @@ export const SignerDetailPage = () => {
                                                                 onClick={() => handleActivateKey(k)}
                                                             >
                                                                 Set Active
+                                                            </Button>
+                                                        )}
+                                                        {isAdmin && isKeyActive && (
+                                                            <Button
+                                                                size="compact-xs"
+                                                                variant="light"
+                                                                color="orange"
+                                                                loading={saving}
+                                                                onClick={() => handleDeactivateKey(k)}
+                                                            >
+                                                                Deactivate
                                                             </Button>
                                                         )}
                                                         {isAdmin && !isKeyActive && (
