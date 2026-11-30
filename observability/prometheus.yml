@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  # RED metrics derived from spans (feeds Jaeger Monitor tab)
+  - job_name: otel-collector-spanmetrics
+    static_configs:
+      - targets: ["otel-collector:8889"]
+
+  # Application Micrometer metrics (ocsp.request.duration, ocsp.response.status, JVM, HikariCP, ...)
+  - job_name: ocsp-responder
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["ocsp-responder:8080"]
+

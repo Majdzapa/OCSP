@@ -93,7 +93,7 @@ public class SecurityConfig {
     @Order(1)
     public SecurityFilterChain ocspProtocolFilterChain(HttpSecurity http) throws Exception {
         http
-            .securityMatcher("/ocsp", "/ocsp/**", "/actuator/health", "/actuator/info",
+            .securityMatcher("/ocsp", "/ocsp/**", "/actuator/health", "/actuator/info", "/actuator/prometheus",
                     "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)

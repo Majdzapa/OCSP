@@ -170,7 +170,7 @@ services:
       HSM_KEY_LABEL: ${HSM_KEY_LABEL:-ocsp-signing-key}
       SOFTHSM2_CONF: /etc/softhsm2/softhsm2.conf
       OTEL_TRACES_EXPORT_ENABLED: ${OTEL_TRACES_EXPORT_ENABLED:-true}
-      OTEL_TRACES_ENDPOINT: ${OTEL_TRACES_ENDPOINT:-http://jaeger:4318/v1/traces}
+      OTEL_TRACES_ENDPOINT: ${OTEL_TRACES_ENDPOINT:-http://otel-collector:4318/v1/traces}
       OTEL_TRACES_SAMPLER_PROBABILITY: ${OTEL_TRACES_SAMPLER_PROBABILITY:-1.0}
     volumes:
       - hsm-tokens:/var/lib/softhsm/tokens
@@ -184,11 +184,40 @@ services:
       retries: 6
 
   # ============================================================
-  # Jaeger All-in-One (OpenTelemetry OTLP Collector + Jaeger UI)
-  #   - Jaeger UI:   http://localhost:16686
-  #   - OTLP gRPC:   localhost:4317
-  #   - OTLP HTTP:   http://localhost:4318/v1/traces
+  # Observability pipeline:
+  #   ocsp-responder --OTLP--> otel-collector --traces--> jaeger
+  #                                  |--spanmetrics--> prometheus <-- jaeger (Monitor tab)
+  #   prometheus also scrapes ocsp-responder /actuator/prometheus
+  #   - Jaeger UI (traces + Monitor tab): http://localhost:16686
+  #   - Prometheus UI:                    http://localhost:9091
   # ============================================================
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.111.0
+    container_name: ocsp-otel-collector
+    restart: unless-stopped
+    networks: [ocsp-net]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./observability/otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      - jaeger
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: ocsp-prometheus
+    restart: unless-stopped
+    networks: [ocsp-net]
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9091:9090"
+
   jaeger:
     image: jaegertracing/all-in-one:1.62.0
     container_name: ocsp-jaeger
@@ -196,10 +225,12 @@ services:
     networks: [ocsp-net]
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
+      METRICS_STORAGE_TYPE: prometheus
+      PROMETHEUS_SERVER_URL: http://prometheus:9090
+      PROMETHEUS_QUERY_NORMALIZE_CALLS: "true"
+      PROMETHEUS_QUERY_NORMALIZE_DURATION: "true"
     ports:
       - "16686:16686"
-      - "4317:4317"
-      - "4318:4318"
 
   # ============================================================
   # Keycloak IAM Service (OAuth2 / OIDC Provider for KEYCLOAK mode)
