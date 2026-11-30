@@ -639,74 +639,27 @@ public class OcspSignerManagementService {
 
         Long targetTokenId = key.getTokenDevice() != null ? key.getTokenDevice().getId() : null;
 
-        // 1. Deactivate any other active key on the SAME HSM Token (whether on this Signer or another Signer).
-        // Keys of this Signer on OTHER HSM tokens remain ACTIVE so the Signer can sign with multiple keys.
-        if (targetTokenId != null) {
-            for (OcspKeyEntity sameTokenKey : keyRepository.findAllByTokenDevice_IdOrderByIdDesc(targetTokenId)) {
-                if (!sameTokenKey.getId().equals(key.getId()) && sameTokenKey.isActive()) {
-                    sameTokenKey.setActive(false);
-                    keyRepository.save(sameTokenKey);
-                    if (sameTokenKey.getSigningCertificateId() != null) {
-                        signingCertRepository.findById(sameTokenKey.getSigningCertificateId()).ifPresent(sc -> {
-                            if (sc.isActive()) {
-                                sc.setActive(false);
-                                signingCertRepository.save(sc);
-                            }
-                        });
-                    }
-                }
-            }
-        } else {
-            for (OcspKeyEntity sibling : keyRepository.findAllBySigner_IdOrderByIdDesc(signerId)) {
-                if (!sibling.getId().equals(key.getId()) && sibling.isActive() && sibling.getTokenDevice() == null) {
-                    sibling.setActive(false);
-                    keyRepository.save(sibling);
-                    if (sibling.getSigningCertificateId() != null) {
-                        signingCertRepository.findById(sibling.getSigningCertificateId()).ifPresent(sc -> {
-                            if (sc.isActive()) {
-                                sc.setActive(false);
-                                signingCertRepository.save(sc);
-                            }
-                        });
-                    }
-                }
-            }
-        }
-
-        // 2. Check other active Signers that shared this token: if they no longer have any active key, mark them INACTIVE
-        for (OcspSignerEntity other : signerRepository.findAll()) {
-            if (!other.getId().equals(signer.getId()) && other.isActive()) {
-                List<OcspKeyEntity> otherKeys = keyRepository.findAllBySigner_IdOrderByIdDesc(other.getId());
-                if (!otherKeys.isEmpty()) {
-                    boolean hasRemainingActiveKey = otherKeys.stream().anyMatch(OcspKeyEntity::isActive);
-                    if (!hasRemainingActiveKey) {
-                        other.setActive(false);
-                        other.setStatus("INACTIVE");
-                        signerRepository.save(other);
-                    }
-                } else {
-                    boolean sharesToken = targetTokenId != null && other.getTokens() != null && other.getTokens().stream()
-                            .anyMatch(t -> t.getTokenDevice() != null && targetTokenId.equals(t.getTokenDevice().getId()));
-                    boolean certStillActive = other.getSigningCertificateId() != null
-                            && signingCertRepository.findById(other.getSigningCertificateId())
-                                    .map(SigningCertificate::isActive)
-                                    .orElse(false);
-                    if (sharesToken || !certStillActive) {
-                        if (sharesToken && certStillActive && other.getSigningCertificateId() != null) {
-                            signingCertRepository.findById(other.getSigningCertificateId()).ifPresent(sc -> {
-                                sc.setActive(false);
-                                signingCertRepository.save(sc);
-                            });
+        // 1. Deactivate any other active key belonging to THIS SAME Signer on the SAME HSM Token.
+        // Keys of this Signer on OTHER HSM tokens AND keys belonging to OTHER Signers (even on the same token)
+        // remain ACTIVE so multiple OCSP Signers can be active simultaneously.
+        for (OcspKeyEntity sibling : keyRepository.findAllBySigner_IdOrderByIdDesc(signerId)) {
+            Long sibTokenId = sibling.getTokenDevice() != null ? sibling.getTokenDevice().getId() : null;
+            if (!sibling.getId().equals(key.getId()) && sibling.isActive()
+                    && java.util.Objects.equals(targetTokenId, sibTokenId)) {
+                sibling.setActive(false);
+                keyRepository.save(sibling);
+                if (sibling.getSigningCertificateId() != null) {
+                    signingCertRepository.findById(sibling.getSigningCertificateId()).ifPresent(sc -> {
+                        if (sc.isActive()) {
+                            sc.setActive(false);
+                            signingCertRepository.save(sc);
                         }
-                        other.setActive(false);
-                        other.setStatus("INACTIVE");
-                        signerRepository.save(other);
-                    }
+                    });
                 }
             }
         }
 
-        // 3. Mark this key & signer ACTIVE
+        // 2. Mark this key & signer ACTIVE
         key.setSigner(signer);
         key.setActive(true);
         key.setActivatedAt(activatedAt);
@@ -990,36 +943,6 @@ public class OcspSignerManagementService {
         }
 
         SigningCertificateDto activated = signingCertificateService.activate(signer.getSigningCertificateId());
-
-        Set<Long> myTokenIds = signer.getTokens() == null ? Set.of() : signer.getTokens().stream()
-                .filter(t -> t.getTokenDevice() != null && t.getTokenDevice().getId() != null)
-                .map(t -> t.getTokenDevice().getId())
-                .collect(Collectors.toSet());
-
-        // EJBCA rule: at most ONE active key per HSM token
-        for (OcspSignerEntity other : signerRepository.findAll()) {
-            if (!other.getId().equals(signer.getId()) && other.isActive()) {
-                boolean sharesToken = other.getTokens() != null && other.getTokens().stream()
-                        .anyMatch(t -> t.getTokenDevice() != null && myTokenIds.contains(t.getTokenDevice().getId()));
-                boolean certStillActive = other.getSigningCertificateId() != null
-                        && signingCertRepository.findById(other.getSigningCertificateId())
-                                .map(SigningCertificate::isActive)
-                                .orElse(false);
-                if (sharesToken || !certStillActive) {
-                    if (sharesToken && certStillActive && other.getSigningCertificateId() != null) {
-                        signingCertRepository.findById(other.getSigningCertificateId()).ifPresent(sc -> {
-                            sc.setActive(false);
-                            signingCertRepository.save(sc);
-                        });
-                    }
-                    other.setActive(false);
-                    other.setStatus("INACTIVE");
-                    signerRepository.save(other);
-                    log.info("Auto-deactivated OCSP Signer '{}' (id={}) — only one key may be active per token",
-                            other.getCode(), other.getId());
-                }
-            }
-        }
 
         signer.setActive(true);
         signer.setActivatedAt(activated.activatedAt() != null ? activated.activatedAt() : Instant.now());

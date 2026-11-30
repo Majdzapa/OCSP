@@ -325,16 +325,32 @@ public class SigningCertificateService {
             }
         }
 
-        // EJBCA rule: at most ONE active signing key/certificate per HSM token
+        Long targetSignerId = resolveOwningSignerId(target.getId());
+
+        // Auto-deactivate superseded certificate on the same HSM token ONLY within the same Signer
+        // (or same Issuer/Key for standalone certificates), allowing multiple OCSP Signers to be
+        // ACTIVE simultaneously even when sharing the same HSM token.
         for (SigningCertificate existing : repository.findAllByActiveTrueOrderByActivatedAtDesc()) {
             if (!existing.getId().equals(target.getId())) {
                 boolean sameToken = java.util.Objects.equals(
                         resolveProviderId(existing.getProviderId()), resolveProviderId(target.getProviderId()));
-                if (sameToken) {
+                if (!sameToken) {
+                    continue;
+                }
+                Long existingSignerId = resolveOwningSignerId(existing.getId());
+                boolean supersede;
+                if (targetSignerId != null || existingSignerId != null) {
+                    supersede = java.util.Objects.equals(targetSignerId, existingSignerId);
+                } else {
+                    boolean sameIssuer = existing.getIssuerDn() != null && existing.getIssuerDn().equals(target.getIssuerDn());
+                    boolean sameKey = existing.getKeyLabel() != null && existing.getKeyLabel().equals(target.getKeyLabel());
+                    supersede = sameIssuer || sameKey;
+                }
+                if (supersede) {
                     existing.setActive(false);
                     repository.save(existing);
-                    log.info("Auto-deactivated superseded signing certificate id={}, alias='{}' on same HSM token '{}'",
-                            existing.getId(), existing.getAlias(), target.getProviderId());
+                    log.info("Auto-deactivated superseded signing certificate id={}, alias='{}' on token '{}' (signerId={})",
+                            existing.getId(), existing.getAlias(), target.getProviderId(), targetSignerId);
                 }
             }
         }
@@ -352,6 +368,27 @@ public class SigningCertificateService {
                 updated.getId(), updated.getAlias(), updated.getProviderId(), updated.getKeyLabel(), updated.getNotAfter());
 
         return toDto(updated);
+    }
+
+    private Long resolveOwningSignerId(Long signingCertId) {
+        if (signingCertId == null) {
+            return null;
+        }
+        if (keyRepository != null) {
+            Optional<Long> fromKey = keyRepository.findBySigningCertificateId(signingCertId)
+                    .map(OcspKeyEntity::getSigner)
+                    .filter(java.util.Objects::nonNull)
+                    .map(OcspSignerEntity::getId);
+            if (fromKey.isPresent()) {
+                return fromKey.get();
+            }
+        }
+        if (signerRepository != null) {
+            return signerRepository.findBySigningCertificateId(signingCertId)
+                    .map(OcspSignerEntity::getId)
+                    .orElse(null);
+        }
+        return null;
     }
 
     @Transactional

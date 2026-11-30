@@ -1266,7 +1266,7 @@ export const SignersPage = () => {
                                 {devices.map((d) => {
                                     const tokenActive = d.activationState === 'ACTIVE';
                                     const tokenKeys = keysByTokenDeviceId.get(d.deviceId) || [];
-                                    const activeKey = tokenKeys.find((k) => k.status === 'ACTIVE');
+                                    const activeCount = tokenKeys.filter((k) => k.status === 'ACTIVE').length;
 
                                     return (
                                         <Paper
@@ -1294,7 +1294,7 @@ export const SignersPage = () => {
                                                         </Text>
                                                         <Badge size="xs" color="indigo" variant="outline">
                                                             {tokenKeys.length} key{tokenKeys.length === 1 ? '' : 's'}
-                                                            {activeKey ? ' · 1 active (max 1)' : ' · 0 active'}
+                                                            {` · ${activeCount} active`}
                                                         </Badge>
                                                     </Group>
 

@@ -208,7 +208,6 @@ class OcspSignerManagementServiceTest {
                 SigningCertificateDto.builder()
                         .id(99L).alias("lu-root-signer").providerId("softhsm-secondary")
                         .keyLabel("ocsp-key-lu").active(true).activatedAt(Instant.now()).build());
-        when(signerRepository.findAll()).thenReturn(List.of(storedSigner.get()));
 
         SignerDto afterImport = service.importCertificate(1L, new SignerCertImportRequest(sampleCertPem, "SHA384withRSA", true));
         assertThat(afterImport.active()).isTrue();
@@ -389,7 +388,6 @@ class OcspSignerManagementServiceTest {
 
         when(keyRepository.findAllByOrderByIdDesc()).thenReturn(List.of(key2, key1));
         when(signerRepository.findAllByOrderByIdAsc()).thenReturn(List.of(signer1, signer2));
-        when(signerRepository.findAll()).thenReturn(List.of(signer1, signer2));
         when(signerRepository.findById(2L)).thenReturn(Optional.of(signer2));
         when(signerRepository.save(any(OcspSignerEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -408,7 +406,7 @@ class OcspSignerManagementServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("deactivated/LOCKED");
 
-        // 2. When token is ACTIVE, activating signer2 auto-deactivates signer1 (max 1 active key per token)
+        // 2. When token is ACTIVE, activating signer2 keeps signer1 ACTIVE too (multiple active signers supported)
         when(ocspSigner.listProviders()).thenReturn(List.of(
                 new ProviderDeviceInfo("softhsm-primary", "PKCS11J", "/usr/lib/softhsm/libsofthsm2.so", null,
                         "ocsp-signing", 101L, "ACTIVE", true, "ACTIVE", List.of(), Map.of())
@@ -419,12 +417,11 @@ class OcspSignerManagementServiceTest {
         SignerDto activated = service.activateSigner(2L);
         assertThat(activated.active()).isTrue();
         assertThat(activated.status()).isEqualTo("ACTIVE");
-        assertThat(signer1.isActive()).isFalse();
-        assertThat(signer1.getStatus()).isEqualTo("INACTIVE");
+        assertThat(signer1.isActive()).isTrue();
+        assertThat(signer1.getStatus()).isEqualTo("ACTIVE");
 
         var activeKeys = service.listKeys();
-        assertThat(activeKeys.stream().filter(k -> "ACTIVE".equals(k.status())).count()).isEqualTo(1);
-        assertThat(activeKeys.stream().filter(k -> "READY".equals(k.status())).count()).isEqualTo(1);
+        assertThat(activeKeys.stream().filter(k -> "ACTIVE".equals(k.status())).count()).isEqualTo(2);
     }
 
     @Test
@@ -452,11 +449,9 @@ class OcspSignerManagementServiceTest {
         key2.setSigner(signer);
 
         when(signerRepository.findById(7L)).thenReturn(Optional.of(signer));
-        when(signerRepository.findAll()).thenReturn(List.of(signer));
         when(signerRepository.save(any(OcspSignerEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(keyRepository.findById(302L)).thenReturn(Optional.of(key2));
         when(keyRepository.findAllBySigner_IdOrderByIdDesc(7L)).thenReturn(List.of(key2, key1));
-        when(keyRepository.findAllByTokenDevice_IdOrderByIdDesc(tokenPrimary.getId())).thenReturn(List.of(key2, key1));
         when(keyRepository.save(any(OcspKeyEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(ocspSigner.listProviders()).thenReturn(List.of(
                 new ProviderDeviceInfo("softhsm-primary", "PKCS11J", "/usr/lib/softhsm/libsofthsm2.so", null,
@@ -485,7 +480,6 @@ class OcspSignerManagementServiceTest {
 
         when(keyRepository.findById(303L)).thenReturn(Optional.of(key3OnFailover));
         when(keyRepository.findAllBySigner_IdOrderByIdDesc(7L)).thenReturn(List.of(key3OnFailover, key2, key1));
-        when(keyRepository.findAllByTokenDevice_IdOrderByIdDesc(tokenFailover.getId())).thenReturn(List.of(key3OnFailover));
         when(ocspSigner.listProviders()).thenReturn(List.of(
                 new ProviderDeviceInfo("softhsm-primary", "PKCS11J", "/usr/lib/softhsm/libsofthsm2.so", null,
                         "ocsp-signing", 101L, "ACTIVE", true, "ACTIVE", List.of(), Map.of()),
