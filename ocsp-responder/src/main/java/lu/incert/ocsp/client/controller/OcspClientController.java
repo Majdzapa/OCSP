@@ -65,6 +65,11 @@ public class OcspClientController {
     @ApiResponse(responseCode = "200", description = "Service metadata")
     @GetMapping("/info")
     public ResponseEntity<Map<String, Object>> getInfo() {
+        clientService.recordClientSpan(
+                "ocsp.client.info",
+                io.opentelemetry.api.trace.SpanKind.SERVER,
+                Map.of("http.route", "/api/v1/client/info", "ocsp.client.default_responder_url", String.valueOf(clientProperties.getDefaultResponderUrl()))
+        );
         return ResponseEntity.ok(Map.of(
             "service", "Incert OCSP Client & Testing Service",
             "version", "3.0.0",
@@ -77,6 +82,11 @@ public class OcspClientController {
     @ApiResponse(responseCode = "200", description = "List of preset certificates")
     @GetMapping("/presets")
     public ResponseEntity<List<Map<String, String>>> getPresets() {
+        clientService.recordClientSpan(
+                "ocsp.client.presets",
+                io.opentelemetry.api.trace.SpanKind.SERVER,
+                Map.of("http.route", "/api/v1/client/presets")
+        );
         return ResponseEntity.ok(List.of(
             Map.of("label", "ee-01 (Expected: GOOD)", "serialHex", "00b59d41baf78afe0de1bbe7ae28c0450f"),
             Map.of("label", "ee-02 (Expected: REVOKED)", "serialHex", "008a5232e619344f2ebdb9b35f93e6a70d"),

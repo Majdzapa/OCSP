@@ -1,8 +1,10 @@
 package lu.incert.ocsp.shared.web;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -12,16 +14,32 @@ import java.io.IOException;
 
 /**
  * Spring Boot idiomatic SPA resource configuration for the embedded {@code ocsp-console} React UI
- * mounted strictly under {@code /console/**}.
- * <p>
- * Any client-side React Router path under {@code /console/**} automatically falls back to
- * {@code classpath:/static/console/index.html}, eliminating manual route duplication while keeping
- * {@code /ocsp}, {@code /api/**}, {@code /docs/**}, and {@code /actuator/**} completely isolated.
+ * mounted strictly under {@code /console/**}, plus global OpenTelemetry endpoint observation.
  */
 @Configuration
 public class SpaWebMvcConfig implements WebMvcConfigurer {
 
     public static final String CONSOLE_INDEX = "/static/console/index.html";
+
+    private final EndpointObservationInterceptor endpointObservationInterceptor;
+
+    public SpaWebMvcConfig() {
+        this(null);
+    }
+
+    @Autowired
+    public SpaWebMvcConfig(
+            @Autowired(required = false) EndpointObservationInterceptor endpointObservationInterceptor) {
+        this.endpointObservationInterceptor = endpointObservationInterceptor;
+    }
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        if (endpointObservationInterceptor != null) {
+            registry.addInterceptor(endpointObservationInterceptor)
+                    .addPathPatterns("/api/**", "/ocsp", "/ocsp/**");
+        }
+    }
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {

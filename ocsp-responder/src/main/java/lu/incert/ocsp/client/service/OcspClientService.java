@@ -7,6 +7,13 @@ import lu.incert.ocsp.client.dto.OcspCheckResult.Check;
 import lu.incert.ocsp.shared.usecase.CanonicalizeSerialHexUseCase;
 import lu.incert.ocsp.status.entity.RevocationStatus;
 import lu.incert.ocsp.status.service.CertificateStatusService;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.Tracer;
+import io.opentelemetry.context.Scope;
 import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.DEROctetString;
@@ -24,6 +31,7 @@ import org.bouncycastle.operator.ContentVerifierProvider;
 import org.bouncycastle.operator.DigestCalculatorProvider;
 import org.bouncycastle.operator.jcajce.JcaContentVerifierProviderBuilder;
 import org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -58,6 +66,8 @@ public class OcspClientService {
     private final String defaultResponderUrl;
     private final String pkiDir;
     private final CertificateStatusService statusService;
+    private final ObservationRegistry observationRegistry;
+    private final Tracer ocspClientTracer;
     private final SecureRandom secureRandom = new SecureRandom();
 
     private volatile X509Certificate trustAnchor;
@@ -65,22 +75,37 @@ public class OcspClientService {
     public OcspClientService(
             RestClient.Builder restClientBuilder,
             OcspClientProperties properties) {
-        this(restClientBuilder, properties, null);
+        this(restClientBuilder, properties, null, ObservationRegistry.NOOP, null);
+    }
+
+    public OcspClientService(
+            RestClient.Builder restClientBuilder,
+            OcspClientProperties properties,
+            CertificateStatusService statusService) {
+        this(restClientBuilder, properties, statusService, ObservationRegistry.NOOP, null);
     }
 
     @Autowired
     public OcspClientService(
             RestClient.Builder restClientBuilder,
             OcspClientProperties properties,
-            @Autowired(required = false) CertificateStatusService statusService) {
+            @Autowired(required = false) CertificateStatusService statusService,
+            @Autowired(required = false) ObservationRegistry observationRegistry,
+            @Autowired(required = false) Tracer ocspClientOtelTracer) {
         this.restClient = restClientBuilder.build();
         this.defaultResponderUrl = properties.getDefaultResponderUrl();
         this.pkiDir = properties.getPkiDir();
         this.statusService = statusService;
+        this.observationRegistry = observationRegistry != null ? observationRegistry : ObservationRegistry.NOOP;
+        this.ocspClientTracer = ocspClientOtelTracer;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void loadTrustAnchorOnStartup() {
+        recordClientSpan("ocsp.client.startup", SpanKind.INTERNAL, Map.of(
+                "ocsp.client.default_responder_url", String.valueOf(defaultResponderUrl),
+                "ocsp.client.pki_dir", String.valueOf(pkiDir)
+        ));
         for (String filename : List.of("intermediate-ca-cert.pem", "intermediate-ca.pem", "ca-chain.pem")) {
             File caFile = new File(pkiDir, filename);
             if (caFile.exists()) {
@@ -94,6 +119,34 @@ public class OcspClientService {
             }
         }
         log.info("No CA file found in {} yet; client will accept caller-supplied issuer PEM", pkiDir);
+    }
+
+    public void recordClientSpan(String spanName, SpanKind kind, Map<String, String> attributes) {
+        Observation obs = Observation.createNotStarted(spanName, observationRegistry);
+        if (attributes != null) {
+            attributes.forEach(obs::highCardinalityKeyValue);
+        }
+        obs.start();
+        try (Observation.Scope ignored = obs.openScope()) {
+            if (ocspClientTracer != null) {
+                var sb = ocspClientTracer.spanBuilder(spanName).setSpanKind(kind != null ? kind : SpanKind.INTERNAL);
+                String corr = MDC.get("correlationId");
+                if (corr != null && !corr.isBlank()) {
+                    sb.setAttribute("correlation.id", corr);
+                }
+                if (attributes != null) {
+                    attributes.forEach((k, v) -> {
+                        if (k != null && v != null) {
+                            sb.setAttribute(k, v);
+                        }
+                    });
+                }
+                Span span = sb.startSpan();
+                span.end();
+            }
+        } finally {
+            obs.stop();
+        }
     }
 
     private String resolveEffectiveUrl(String requestedUrl) {
@@ -115,6 +168,69 @@ public class OcspClientService {
     }
 
     public OcspCheckResult check(OcspCheckRequest request) {
+        String method = (request.method() != null && !request.method().isBlank())
+                ? request.method().toUpperCase() : "POST";
+        String displayUrl = (request.responderUrl() != null && !request.responderUrl().isBlank())
+                ? request.responderUrl().trim() : defaultResponderUrl;
+
+        Observation obs = Observation.createNotStarted("ocsp.client.check", observationRegistry)
+                .lowCardinalityKeyValue("ocsp.client.method", method)
+                .lowCardinalityKeyValue("ocsp.client.nonce", String.valueOf(request.includeNonce()))
+                .highCardinalityKeyValue("ocsp.client.responder_url", String.valueOf(displayUrl));
+        String corr = MDC.get("correlationId");
+        if (corr != null && !corr.isBlank()) {
+            obs.highCardinalityKeyValue("correlation.id", corr);
+        }
+        obs.start();
+
+        Span clientRootSpan = null;
+        Scope clientRootScope = null;
+        if (ocspClientTracer != null) {
+            var sb = ocspClientTracer.spanBuilder("ocsp.client.check")
+                    .setSpanKind(SpanKind.SERVER)
+                    .setAttribute("ocsp.client.method", method)
+                    .setAttribute("ocsp.client.nonce", String.valueOf(request.includeNonce()))
+                    .setAttribute("ocsp.client.responder_url", String.valueOf(displayUrl));
+            if (corr != null && !corr.isBlank()) {
+                sb.setAttribute("correlation.id", corr);
+            }
+            clientRootSpan = sb.startSpan();
+            clientRootScope = clientRootSpan.makeCurrent();
+        }
+
+        try (Observation.Scope ignored = obs.openScope()) {
+            OcspCheckResult result = doCheck(request, obs, clientRootSpan);
+            obs.lowCardinalityKeyValue("ocsp.client.response_status", String.valueOf(result.responseStatus()))
+                    .lowCardinalityKeyValue("ocsp.client.cert_status", String.valueOf(result.certStatus()))
+                    .lowCardinalityKeyValue("ocsp.client.overall_valid", String.valueOf(result.valid()));
+            if (clientRootSpan != null) {
+                clientRootSpan.setAttribute("ocsp.client.response_status", String.valueOf(result.responseStatus()));
+                clientRootSpan.setAttribute("ocsp.client.cert_status", String.valueOf(result.certStatus()));
+                clientRootSpan.setAttribute("ocsp.client.overall_valid", String.valueOf(result.valid()));
+                if (result.serialHex() != null) {
+                    clientRootSpan.setAttribute("ocsp.client.serial_hex", result.serialHex());
+                }
+            }
+            return result;
+        } catch (RuntimeException e) {
+            obs.error(e);
+            if (clientRootSpan != null) {
+                clientRootSpan.recordException(e);
+                clientRootSpan.setStatus(StatusCode.ERROR, e.getMessage());
+            }
+            throw e;
+        } finally {
+            if (clientRootScope != null) {
+                clientRootScope.close();
+            }
+            if (clientRootSpan != null) {
+                clientRootSpan.end();
+            }
+            obs.stop();
+        }
+    }
+
+    private OcspCheckResult doCheck(OcspCheckRequest request, Observation obs, Span clientRootSpan) {
         List<Check> checks = new ArrayList<>();
         String effectiveUrl = resolveEffectiveUrl(request.responderUrl());
         String displayUrl = (request.responderUrl() != null && !request.responderUrl().isBlank())
@@ -344,21 +460,68 @@ public class OcspClientService {
     }
 
     private ResponseEntity<byte[]> sendRequest(String responderUrl, String method, byte[] derRequest, String getPath) {
-        if ("GET".equalsIgnoreCase(method)) {
-            String fullUrl = responderUrl.replaceAll("/+$", "") + getPath.replaceFirst("^/ocsp", "");
-            return restClient.get()
-                    .uri(fullUrl)
-                    .accept(MediaType.parseMediaType(OCSP_RESPONSE_CONTENT_TYPE))
-                    .retrieve()
-                    .toEntity(byte[].class);
-        } else {
-            return restClient.post()
-                    .uri(responderUrl)
-                    .contentType(MediaType.parseMediaType(OCSP_REQUEST_CONTENT_TYPE))
-                    .accept(MediaType.parseMediaType(OCSP_RESPONSE_CONTENT_TYPE))
-                    .body(derRequest)
-                    .retrieve()
-                    .toEntity(byte[].class);
+        Observation httpObs = Observation.createNotStarted("ocsp.client.http_send", observationRegistry)
+                .lowCardinalityKeyValue("http.method", method)
+                .lowCardinalityKeyValue("peer.service", "ocsp-responder")
+                .highCardinalityKeyValue("http.url", responderUrl)
+                .highCardinalityKeyValue("ocsp.client.request_bytes", String.valueOf(derRequest != null ? derRequest.length : 0))
+                .start();
+
+        Span clientHttpSpan = null;
+        Scope clientHttpScope = null;
+        if (ocspClientTracer != null) {
+            clientHttpSpan = ocspClientTracer.spanBuilder("ocsp.client.http_send")
+                    .setSpanKind(SpanKind.CLIENT)
+                    .setAttribute("http.method", method)
+                    .setAttribute("http.url", responderUrl)
+                    .setAttribute("peer.service", "ocsp-responder")
+                    .setAttribute("ocsp.client.request_bytes", derRequest != null ? derRequest.length : 0)
+                    .startSpan();
+            clientHttpScope = clientHttpSpan.makeCurrent();
+        }
+
+        try (Observation.Scope ignored = httpObs.openScope()) {
+            ResponseEntity<byte[]> response;
+            if ("GET".equalsIgnoreCase(method)) {
+                String fullUrl = responderUrl.replaceAll("/+$", "") + getPath.replaceFirst("^/ocsp", "");
+                response = restClient.get()
+                        .uri(fullUrl)
+                        .accept(MediaType.parseMediaType(OCSP_RESPONSE_CONTENT_TYPE))
+                        .retrieve()
+                        .toEntity(byte[].class);
+            } else {
+                response = restClient.post()
+                        .uri(responderUrl)
+                        .contentType(MediaType.parseMediaType(OCSP_REQUEST_CONTENT_TYPE))
+                        .accept(MediaType.parseMediaType(OCSP_RESPONSE_CONTENT_TYPE))
+                        .body(derRequest)
+                        .retrieve()
+                        .toEntity(byte[].class);
+            }
+            int status = response.getStatusCode().value();
+            int respBytes = response.getBody() != null ? response.getBody().length : 0;
+            httpObs.lowCardinalityKeyValue("http.status_code", String.valueOf(status))
+                    .highCardinalityKeyValue("ocsp.client.response_bytes", String.valueOf(respBytes));
+            if (clientHttpSpan != null) {
+                clientHttpSpan.setAttribute("http.status_code", status);
+                clientHttpSpan.setAttribute("ocsp.client.response_bytes", respBytes);
+            }
+            return response;
+        } catch (RuntimeException e) {
+            httpObs.error(e);
+            if (clientHttpSpan != null) {
+                clientHttpSpan.recordException(e);
+                clientHttpSpan.setStatus(StatusCode.ERROR, e.getMessage());
+            }
+            throw e;
+        } finally {
+            if (clientHttpScope != null) {
+                clientHttpScope.close();
+            }
+            if (clientHttpSpan != null) {
+                clientHttpSpan.end();
+            }
+            httpObs.stop();
         }
     }
 
