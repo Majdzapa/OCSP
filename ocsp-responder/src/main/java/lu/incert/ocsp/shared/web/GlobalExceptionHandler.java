@@ -154,3 +154,4 @@ public class GlobalExceptionHandler {
         return request != null && request.getRequestURI() != null ? request.getRequestURI() : "unknown";
     }
 }
+
