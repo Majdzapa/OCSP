@@ -34,7 +34,7 @@ public record SignerRequest(
         @Schema(description = "Signature algorithm chosen by the user and verified against HSM mechanisms", example = "SHA256withRSA")
         String signatureAlgorithm,
 
-        @Schema(description = "Ordered list of HSM Token deviceIds (`ocsp_signer_tokens`: index 0 = PRIMARY, 1..N = FAILOVER)", example = "[\"softhsm-primary\", \"softhsm-secondary\"]")
+        @Schema(description = "Ordered list of HSM Token deviceIds bound to this signer", example = "[\"softhsm-primary\", \"softhsm-secondary\"]")
         List<String> tokenDeviceIds,
 
         @Schema(description = "If true, compute SHA-256/384/512 digest in the JVM and send only the raw hash to the HSM (CKM_RSA_PKCS / CKM_ECDSA)", defaultValue = "false")

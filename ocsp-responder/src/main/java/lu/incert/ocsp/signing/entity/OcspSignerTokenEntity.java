@@ -5,7 +5,7 @@ import lombok.*;
 
 /**
  * Ordered binding between an {@link OcspSignerEntity} and a PKCS#11 HSM Token ({@link CryptoDeviceEntity}).
- * {@code priorityOrder = 0} denotes the {@code PRIMARY} token; {@code 1..N} denote {@code FAILOVER} tokens.
+ * All bound tokens act as peer signing tokens ordered deterministically by {@code priorityOrder} (0..N).
  */
 @Entity
 @Table(name = "ocsp_signer_tokens")
@@ -34,6 +34,6 @@ public class OcspSignerTokenEntity {
 
     @Column(nullable = false, length = 32)
     @Builder.Default
-    private String role = "PRIMARY";
+    private String role = "TOKEN";
 }
 

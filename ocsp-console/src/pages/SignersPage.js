@@ -914,12 +914,14 @@ export const SignersPage = () => {
 
                                                             <Table.Td>
                                                                 <Stack gap={4}>
-                                                                    {(s.tokens || []).map((t) => {
+                                                                    {(s.tokens || []).length === 0 ? (
+                                                                        <Text size="xs" c="dimmed">No tokens linked</Text>
+                                                                    ) : (s.tokens || []).map((t, tIdx) => {
                                                                         const isUp = t.activationState === 'ACTIVE';
                                                                         return (
                                                                             <Group key={t.deviceId} gap={5} wrap="nowrap">
-                                                                                <Badge size="xs" color={t.role === 'PRIMARY' ? 'blue' : 'gray'} variant="filled">
-                                                                                    {t.role === 'PRIMARY' ? '1°' : 'HA'}
+                                                                                <Badge size="xs" color="indigo" variant="light">
+                                                                                    #{tIdx + 1}
                                                                                 </Badge>
                                                                                 <Code fz={11}>{t.deviceId}</Code>
                                                                                 <Badge size="xs" color={isUp ? 'green' : 'orange'} variant="dot">
@@ -1441,8 +1443,8 @@ export const SignersPage = () => {
                         </SimpleGrid>
 
                         <MultiSelect
-                            label="Bound Crypto Token(s) (Ordered: 1st = PRIMARY, 2nd+ = FAILOVER)"
-                            description="Attach one or more HSM Tokens. Each Signer exclusively creates and owns its own isolated keys."
+                            label="Bound Crypto Token(s) (Ordered)"
+                            description="Attach one or more peer HSM Tokens ordered by priority (#1, #2, ...). Each Signer exclusively creates and owns its own isolated keys."
                             placeholder="Select Crypto Token(s)"
                             data={tokenOptions}
                             value={tokenIds}
@@ -1586,9 +1588,9 @@ export const SignersPage = () => {
                             <Select
                                 label="Target HSM Crypto Token"
                                 placeholder="Select an active HSM Token"
-                                data={(csrModalSigner.tokens || []).map((t) => ({
+                                data={(csrModalSigner.tokens || []).map((t, idx) => ({
                                     value: t.deviceId,
-                                    label: `${t.deviceId} [${t.role}] · ${t.tokenLabel || 'slot ' + t.slotId} (${t.activationState === 'ACTIVE' ? 'ACTIVE' : 'DEACTIVATED / LOCKED'})`,
+                                    label: `#${idx + 1} · ${t.deviceId} · ${t.tokenLabel || 'slot ' + t.slotId} (${t.activationState === 'ACTIVE' ? 'ACTIVE' : 'DEACTIVATED / LOCKED'})`,
                                     disabled: t.activationState !== 'ACTIVE',
                                 }))}
                                 value={csrTargetTokenId}

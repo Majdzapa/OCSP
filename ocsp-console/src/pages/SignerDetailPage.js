@@ -124,42 +124,20 @@ function sortKeysDeterministically(list) {
 
 function buildTokenKeyGroups(tokens = [], keys = []) {
     const sortedTokens = [...tokens].sort((a, b) => (a.priorityOrder ?? 999) - (b.priorityOrder ?? 999));
-    const claimedKeyIds = new Set();
-    const groups = sortedTokens.map((token, idx) => {
+    return sortedTokens.map((token, idx) => {
         const matched = keys.filter((k) => k.tokenDeviceCode === token.deviceId);
-        matched.forEach((k) => claimedKeyIds.add(k.id));
         return {
             token,
             priorityIndex: idx + 1,
             keys: sortKeysDeterministically(matched),
         };
     });
-
-    const unmatched = keys.filter((k) => !claimedKeyIds.has(k.id));
-    if (unmatched.length > 0) {
-        if (groups.length > 0) {
-            groups[0].keys = sortKeysDeterministically([...groups[0].keys, ...unmatched]);
-        } else {
-            groups.push({
-                token: {
-                    deviceId: unmatched[0]?.tokenDeviceCode || 'HSM',
-                    role: 'PRIMARY',
-                    activationState: unmatched[0]?.tokenActive ? 'ACTIVE' : 'LOCKED',
-                    tokenLabel: 'HSM Token',
-                    slotId: null,
-                },
-                priorityIndex: 1,
-                keys: sortKeysDeterministically(unmatched),
-            });
-        }
-    }
-    return groups;
 }
 
 /**
  * Interactive SVG Architecture Graph (Token-Grouped & Ordered Swimlanes):
  *   Column 1: OCSP Signer (Exclusive Key Owner)
- *   Column 2: Bound HSM Crypto Tokens (Ordered: 1° PRIMARY -> 2° FAILOVER ...)
+ *   Column 2: Bound HSM Crypto Tokens (Ordered Peer Tokens: #1, #2, ...)
  *   Column 3: Signer-Owned Keys Grouped by Token & Ordered (ACTIVE -> READY -> CSR_PENDING -> STANDBY)
  *   Column 4: X.509 Certificates
  */
@@ -299,7 +277,7 @@ function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectT
                                 fontWeight="700"
                                 letterSpacing="0.7"
                             >
-                                {`TOKEN GROUP #${lane.priorityIndex} · ${lane.token.role || 'TOKEN'} · ${lane.token.deviceId} (${lane.keys.length} owned key${lane.keys.length === 1 ? '' : 's'})`}
+                                {`TOKEN #${lane.priorityIndex} · ${lane.token.deviceId} (${lane.keys.length} owned key${lane.keys.length === 1 ? '' : 's'})`}
                             </text>
                         </g>
                     );
@@ -416,6 +394,42 @@ function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectT
                     </text>
                 </g>
 
+                {/* Empty State When 0 Tokens Are Linked */}
+                {lanes.length === 0 && (
+                    <g>
+                        <path
+                            d={bezier(colX.signer + boxW.signer, signerY + nodeH / 2, colX.token, signerY + nodeH / 2)}
+                            fill="none"
+                            stroke="#475569"
+                            strokeWidth="1.5"
+                            strokeDasharray="5 4"
+                            markerEnd="url(#arrowMuted)"
+                            opacity="0.55"
+                        />
+                        <g transform={`translate(${colX.token}, ${signerY})`}>
+                            <rect width={boxW.token} height={nodeH} rx="10" fill="#0f172a" stroke="#475569" strokeDasharray="5 4" strokeWidth="1.5" />
+                            <text x={boxW.token / 2} y="34" textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="600">
+                                No HSM Tokens Linked
+                            </text>
+                            <text x={boxW.token / 2} y="52" textAnchor="middle" fill="#64748b" fontSize="10">
+                                Click &quot;Link Token&quot; below
+                            </text>
+                        </g>
+                        <g transform={`translate(${colX.key}, ${signerY})`}>
+                            <rect width={boxW.key} height={nodeH} rx="10" fill="#0f172a" stroke="#475569" strokeDasharray="5 4" strokeWidth="1.5" />
+                            <text x={boxW.key / 2} y="41" textAnchor="middle" fill="#64748b" fontSize="11">
+                                No Signer Keys
+                            </text>
+                        </g>
+                        <g transform={`translate(${colX.cert}, ${signerY})`}>
+                            <rect width={boxW.cert} height={nodeH} rx="10" fill="#0f172a" stroke="#475569" strokeDasharray="5 4" strokeWidth="1.5" />
+                            <text x={boxW.cert / 2} y="41" textAnchor="middle" fill="#64748b" fontSize="11">
+                                No Certificate
+                            </text>
+                        </g>
+                    </g>
+                )}
+
                 {/* Columns 2, 3, 4 Rendered per Token Swimlane */}
                 {lanes.map((lane) => {
                     const { token, priorityIndex, tokenX, tokenY, keysStartY, keyRows } = lane;
@@ -442,7 +456,7 @@ function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectT
                                     {shortLabel(token.deviceId, 19)}
                                 </text>
                                 <text x="16" y="42" fill={tokenBorder} fontSize="10" fontWeight="700">
-                                    #{priorityIndex} {token.role} · {isUp ? 'ACTIVE (UNLOCKED)' : 'DEACTIVATED'}
+                                    TOKEN #{priorityIndex} · {isUp ? 'ACTIVE (UNLOCKED)' : 'DEACTIVATED'}
                                 </text>
                                 <text x="16" y="59" fill="#94a3b8" fontSize="10">
                                     {shortLabel(token.tokenLabel || `slot ${token.slotId ?? '?'}`, 18)} · {keyRows.length} key{keyRows.length === 1 ? '' : 's'}
@@ -830,12 +844,21 @@ export const SignerDetailPage = () => {
     };
 
     const handleUnlinkToken = async (deviceId) => {
-        if (!window.confirm(`Unlink HSM Token '${deviceId}' from signer '${signer.name}'?`)) return;
+        const tokenKeys = signerKeys.filter((k) => k.tokenDeviceCode === deviceId);
+        const promptMsg = tokenKeys.length > 0
+            ? `Unlink HSM Token '${deviceId}' from signer '${signer.name}' and delete its ${tokenKeys.length} non-active key(s) on this token?`
+            : `Unlink HSM Token '${deviceId}' from signer '${signer.name}'?`;
+        if (!window.confirm(promptMsg)) return;
         try {
             setSaving(true);
             setError(null);
             await unlinkTokenFromSigner(signer.id, deviceId);
-            setSuccess(`Unlinked HSM Token '${deviceId}' from signer '${signer.name}'.`);
+            if (selectedKey && selectedKey.tokenDeviceCode === deviceId) {
+                setSelectedKeyId(null);
+            }
+            setSuccess(tokenKeys.length > 0
+                ? `Unlinked HSM Token '${deviceId}' and deleted ${tokenKeys.length} associated key(s) from signer '${signer.name}'.`
+                : `Unlinked HSM Token '${deviceId}' from signer '${signer.name}'.`);
             await fetchSigner();
         } catch (err) {
             setError(err?.response?.data?.error || err?.message || 'Failed to unlink HSM Token');
@@ -1077,85 +1100,99 @@ export const SignerDetailPage = () => {
                         </Group>
                     </Group>
 
-                    <Table.ScrollContainer minWidth={720}>
-                        <Table verticalSpacing="xs" highlightOnHover>
-                            <Table.Thead>
-                                <Table.Tr>
-                                    <Table.Th>Role</Table.Th>
-                                    <Table.Th>Token Device ID</Table.Th>
-                                    <Table.Th>Provider</Table.Th>
-                                    <Table.Th>Token Label / Slot</Table.Th>
-                                    <Table.Th>Status</Table.Th>
-                                    <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
-                                </Table.Tr>
-                            </Table.Thead>
-                            <Table.Tbody>
-                                {(signer.tokens || []).map((t) => {
-                                    const isUp = t.activationState === 'ACTIVE';
-                                    return (
-                                        <Table.Tr key={t.deviceId}>
-                                            <Table.Td>
-                                                <Badge size="xs" color={t.role === 'PRIMARY' ? 'blue' : 'gray'} variant="filled">{t.role}</Badge>
-                                            </Table.Td>
-                                            <Table.Td><Code>{t.deviceId}</Code></Table.Td>
-                                            <Table.Td><Text size="xs">{t.providerName} (<Code fz={10}>{t.wrapperType}</Code>)</Text></Table.Td>
-                                            <Table.Td>
-                                                <Text size="xs" c="dimmed">
-                                                    <Code fz={11}>{t.tokenLabel || 'n/a'}</Code>
-                                                    {t.slotId != null ? <> · Slot <Code fz={11}>{t.slotId}</Code></> : null}
-                                                </Text>
-                                            </Table.Td>
-                                            <Table.Td>
-                                                <Badge size="sm" color={isUp ? 'green' : 'orange'} variant="dot">
-                                                    {isUp ? 'ACTIVE' : 'DEACTIVATED (LOCKED)'}
-                                                </Badge>
-                                            </Table.Td>
-                                            <Table.Td style={{ textAlign: 'right' }}>
-                                                <Group justify="flex-end" gap="xs">
-                                                    {isAdmin && isUp && (
-                                                        <Button
-                                                            size="compact-xs"
-                                                            variant="light"
-                                                            color="orange"
-                                                            leftSection={<IconLock size={13} />}
-                                                            loading={saving}
-                                                            onClick={() => handleLockToken(t.deviceId)}
-                                                        >
-                                                            Deactivate
-                                                        </Button>
-                                                    )}
-                                                    {isAdmin && !isUp && (
-                                                        <Button
-                                                            size="compact-xs"
-                                                            variant="filled"
-                                                            color="green"
-                                                            leftSection={<IconLockOpen size={13} />}
-                                                            onClick={() => { setUnlockPin(''); setUnlockDeviceId(t.deviceId); }}
-                                                        >
-                                                            Activate (PIN)
-                                                        </Button>
-                                                    )}
-                                                    {canOperate && (signer.tokens || []).length > 1 && (
-                                                        <Tooltip label="Unlink token from this signer">
-                                                            <ActionIcon
-                                                                size="sm"
-                                                                variant="subtle"
-                                                                color="red"
+                    {(signer.tokens || []).length === 0 ? (
+                        <Text size="sm" c="dimmed" py="sm" ta="center">
+                            No HSM Crypto Tokens linked to this signer. Click <b>Link Token</b> to attach an HSM token.
+                        </Text>
+                    ) : (
+                        <Table.ScrollContainer minWidth={720}>
+                            <Table verticalSpacing="xs" highlightOnHover>
+                                <Table.Thead>
+                                    <Table.Tr>
+                                        <Table.Th style={{ width: 80 }}>Order</Table.Th>
+                                        <Table.Th>Token Device ID</Table.Th>
+                                        <Table.Th>Provider</Table.Th>
+                                        <Table.Th>Token Label / Slot</Table.Th>
+                                        <Table.Th>Status</Table.Th>
+                                        <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
+                                    </Table.Tr>
+                                </Table.Thead>
+                                <Table.Tbody>
+                                    {(signer.tokens || []).map((t, tIdx) => {
+                                        const isUp = t.activationState === 'ACTIVE';
+                                        const hasActiveKeyOnToken = signerKeys.some(
+                                            (k) => k.tokenDeviceCode === t.deviceId && (k.status === 'ACTIVE' || k.active)
+                                        );
+                                        return (
+                                            <Table.Tr key={t.deviceId}>
+                                                <Table.Td>
+                                                    <Badge size="xs" color="indigo" variant="light">#{tIdx + 1}</Badge>
+                                                </Table.Td>
+                                                <Table.Td><Code>{t.deviceId}</Code></Table.Td>
+                                                <Table.Td><Text size="xs">{t.providerName} (<Code fz={10}>{t.wrapperType}</Code>)</Text></Table.Td>
+                                                <Table.Td>
+                                                    <Text size="xs" c="dimmed">
+                                                        <Code fz={11}>{t.tokenLabel || 'n/a'}</Code>
+                                                        {t.slotId != null ? <> · Slot <Code fz={11}>{t.slotId}</Code></> : null}
+                                                    </Text>
+                                                </Table.Td>
+                                                <Table.Td>
+                                                    <Badge size="sm" color={isUp ? 'green' : 'orange'} variant="dot">
+                                                        {isUp ? 'ACTIVE' : 'DEACTIVATED (LOCKED)'}
+                                                    </Badge>
+                                                </Table.Td>
+                                                <Table.Td style={{ textAlign: 'right' }}>
+                                                    <Group justify="flex-end" gap="xs">
+                                                        {isAdmin && isUp && (
+                                                            <Button
+                                                                size="compact-xs"
+                                                                variant="light"
+                                                                color="orange"
+                                                                leftSection={<IconLock size={13} />}
                                                                 loading={saving}
-                                                                onClick={() => handleUnlinkToken(t.deviceId)}
+                                                                onClick={() => handleLockToken(t.deviceId)}
                                                             >
-                                                                <IconUnlink size={14} />
-                                                            </ActionIcon>
-                                                        </Tooltip>
-                                                    )}
-                                                </Group>
-                                            </Table.Td>
-                                        </Table.Tr>
-                                    );
-                                })}
-                            </Table.Tbody>
-                        </Table>
-                    </Table.ScrollContainer>
+                                                                Deactivate
+                                                            </Button>
+                                                        )}
+                                                        {isAdmin && !isUp && (
+                                                            <Button
+                                                                size="compact-xs"
+                                                                variant="filled"
+                                                                color="green"
+                                                                leftSection={<IconLockOpen size={13} />}
+                                                                onClick={() => { setUnlockPin(''); setUnlockDeviceId(t.deviceId); }}
+                                                            >
+                                                                Activate (PIN)
+                                                            </Button>
+                                                        )}
+                                                        {canOperate && (
+                                                            <Tooltip
+                                                                label={hasActiveKeyOnToken
+                                                                    ? 'Cannot unlink token while it holds an ACTIVE key — deactivate the key first'
+                                                                    : 'Unlink token and remove its non-active keys from this signer'}
+                                                            >
+                                                                <ActionIcon
+                                                                    size="sm"
+                                                                    variant="subtle"
+                                                                    color="red"
+                                                                    disabled={hasActiveKeyOnToken}
+                                                                    loading={saving}
+                                                                    onClick={() => handleUnlinkToken(t.deviceId)}
+                                                                >
+                                                                    <IconUnlink size={14} />
+                                                                </ActionIcon>
+                                                            </Tooltip>
+                                                        )}
+                                                    </Group>
+                                                </Table.Td>
+                                            </Table.Tr>
+                                        );
+                                    })}
+                                </Table.Tbody>
+                            </Table>
+                        </Table.ScrollContainer>
+                    )}
                 </Paper>
 
                 {/* ============================================================= */}
@@ -1205,8 +1242,8 @@ export const SignerDetailPage = () => {
                                     >
                                         <Group justify="space-between" mb="xs" wrap="wrap">
                                             <Group gap="xs">
-                                                <Badge size="xs" color={token.role === 'PRIMARY' ? 'blue' : 'gray'} variant="filled">
-                                                    #{priorityIndex} {token.role || 'TOKEN'}
+                                                <Badge size="xs" color="indigo" variant="light">
+                                                    TOKEN #{priorityIndex}
                                                 </Badge>
                                                 <Code>{token.deviceId}</Code>
                                                 <Badge size="xs" color={isTokenUp ? 'green' : 'orange'} variant="dot">
@@ -1542,9 +1579,9 @@ export const SignerDetailPage = () => {
                         <Select
                             label="Target HSM Crypto Token"
                             placeholder="Select an active HSM Token"
-                            data={(signer.tokens || []).map((t) => ({
+                            data={(signer.tokens || []).map((t, idx) => ({
                                 value: t.deviceId,
-                                label: `${t.deviceId} [${t.role}] · ${t.tokenLabel || 'slot ' + t.slotId} (${t.activationState === 'ACTIVE' ? 'ACTIVE' : 'DEACTIVATED / LOCKED'})`,
+                                label: `#${idx + 1} · ${t.deviceId} · ${t.tokenLabel || 'slot ' + t.slotId} (${t.activationState === 'ACTIVE' ? 'ACTIVE' : 'DEACTIVATED / LOCKED'})`,
                                 disabled: t.activationState !== 'ACTIVE',
                             }))}
                             value={csrTargetTokenId}
@@ -1571,7 +1608,7 @@ export const SignerDetailPage = () => {
                 <form onSubmit={handleLinkToken}>
                     <Stack gap="md">
                         <Alert color="cyan" variant="light">
-                            Link another HSM Crypto Token to this Signer (added as <Code>FAILOVER</Code>, or <Code>PRIMARY</Code> if none bound yet).
+                            Link another HSM Crypto Token to this Signer. All bound tokens act as peer signing tokens ordered by priority.
                         </Alert>
                         <Select
                             label="Available HSM Crypto Tokens"

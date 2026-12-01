@@ -162,9 +162,11 @@ class OcspSignerManagementServiceTest {
         assertThat(created.keys()).isEmpty();
         assertThat(created.tokens()).hasSize(2);
         assertThat(created.tokens().get(0).deviceId()).isEqualTo("softhsm-primary");
-        assertThat(created.tokens().get(0).role()).isEqualTo("PRIMARY");
+        assertThat(created.tokens().get(0).priorityOrder()).isEqualTo(0);
+        assertThat(created.tokens().get(0).role()).isEqualTo("TOKEN");
         assertThat(created.tokens().get(1).deviceId()).isEqualTo("softhsm-secondary");
-        assertThat(created.tokens().get(1).role()).isEqualTo("FAILOVER");
+        assertThat(created.tokens().get(1).priorityOrder()).isEqualTo(1);
+        assertThat(created.tokens().get(1).role()).isEqualTo("TOKEN");
         verify(ocspSigner, never()).listKeyLabels(anyString());
 
         // 2. POST /signer/1/csr -> generates key on ACTIVE token, persists OcspKeyEntity in ocsp_keys, stores CSR
@@ -352,9 +354,11 @@ class OcspSignerManagementServiceTest {
 
         assertThat(updated.tokens()).hasSize(2);
         assertThat(updated.tokens().get(0).deviceId()).isEqualTo("softhsm-secondary");
-        assertThat(updated.tokens().get(0).role()).isEqualTo("PRIMARY");
+        assertThat(updated.tokens().get(0).priorityOrder()).isEqualTo(0);
+        assertThat(updated.tokens().get(0).role()).isEqualTo("TOKEN");
         assertThat(updated.tokens().get(1).deviceId()).isEqualTo("softhsm-primary");
-        assertThat(updated.tokens().get(1).role()).isEqualTo("FAILOVER");
+        assertThat(updated.tokens().get(1).priorityOrder()).isEqualTo(1);
+        assertThat(updated.tokens().get(1).role()).isEqualTo("TOKEN");
         // Verify existing (signer_id=1, token_device_id=primary) row kept its DB id in-place (no duplicate re-insert)
         assertThat(storedSigner.get().getTokens().get(1).getId()).isEqualTo(originalPrimaryRowId);
     }
@@ -585,7 +589,7 @@ class OcspSignerManagementServiceTest {
                         "s1-failover-csr"
                 );
 
-        // 3. Unlink tokenFailover is guarded while active key exists, then works cleanly once deactivated
+        // 3. Unlink tokenFailover is blocked while active key exists, then removes token AND deletes its keys once deactivated
         assertThatThrownBy(() -> service.unlinkTokenFromSigner(12L, "softhsm-secondary"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("holds an ACTIVE key");
@@ -593,5 +597,21 @@ class OcspSignerManagementServiceTest {
         SignerDto afterUnlink = service.unlinkTokenFromSigner(12L, "softhsm-secondary");
         assertThat(afterUnlink.tokens()).hasSize(1);
         assertThat(afterUnlink.tokens().get(0).deviceId()).isEqualTo("softhsm-primary");
+        assertThat(afterUnlink.keys()).extracting(lu.incert.ocsp.signing.dto.OcspKeyDto::keyLabel)
+                .containsExactly("s1-primary-active", "s1-primary-ready");
+        verify(keyRepository).delete(s1FailoverActive);
+        verify(keyRepository).delete(s1FailoverCsr);
+
+        // 4. Even the last remaining token can be unlinked once its active key is deactivated
+        assertThatThrownBy(() -> service.unlinkTokenFromSigner(12L, "softhsm-primary"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("holds an ACTIVE key");
+        s1PrimaryActive.setActive(false);
+        signer1.setActive(false);
+        SignerDto zeroTokens = service.unlinkTokenFromSigner(12L, "softhsm-primary");
+        assertThat(zeroTokens.tokens()).isEmpty();
+        assertThat(zeroTokens.keys()).isEmpty();
+        verify(keyRepository).delete(s1PrimaryActive);
+        verify(keyRepository).delete(s1PrimaryReady);
     }
 }

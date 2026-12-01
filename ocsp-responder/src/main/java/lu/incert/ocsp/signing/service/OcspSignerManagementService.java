@@ -154,6 +154,19 @@ public class OcspSignerManagementService {
 
         List<CryptoDeviceEntity> orderedTokens = resolveTokenDevices(request.tokenDeviceIds());
 
+        Set<String> wantedDeviceIds = orderedTokens.stream()
+                .map(CryptoDeviceEntity::getDeviceId)
+                .collect(Collectors.toSet());
+        Set<String> removedDeviceIds = signer.getTokens().stream()
+                .map(OcspSignerTokenEntity::getTokenDevice)
+                .filter(java.util.Objects::nonNull)
+                .map(CryptoDeviceEntity::getDeviceId)
+                .filter(devId -> devId != null && !wantedDeviceIds.contains(devId))
+                .collect(Collectors.toSet());
+        if (!removedDeviceIds.isEmpty()) {
+            cleanupRemovedTokensAndKeys(signer, removedDeviceIds);
+        }
+
         OcspKeyEntity linkedKey = signer.getKey();
         if (request.keyId() != null) {
             OcspKeyEntity candidate = keyRepository.findById(request.keyId())
@@ -211,16 +224,30 @@ public class OcspSignerManagementService {
             throw new IllegalStateException("Cannot delete an ACTIVE signer ('" + signer.getCode()
                     + "'). Deactivate it first.");
         }
-        Long linkedCertId = signer.getSigningCertificateId();
+        List<OcspKeyEntity> ownedKeys = keyRepository.findAllBySigner_IdOrderByIdDesc(id);
+        Set<Long> certIds = new java.util.LinkedHashSet<>();
+        if (signer.getSigningCertificateId() != null) {
+            certIds.add(signer.getSigningCertificateId());
+        }
+        for (OcspKeyEntity k : ownedKeys) {
+            if (k.getSigningCertificateId() != null) {
+                certIds.add(k.getSigningCertificateId());
+            }
+        }
+        signer.setKey(null);
+        signerRepository.save(signer);
+        for (OcspKeyEntity k : ownedKeys) {
+            keyRepository.delete(k);
+        }
         signerRepository.delete(signer);
-        if (linkedCertId != null) {
-            signingCertRepository.findById(linkedCertId).ifPresent(sc -> {
+        for (Long certId : certIds) {
+            signingCertRepository.findById(certId).ifPresent(sc -> {
                 if (!sc.isActive()) {
                     signingCertRepository.delete(sc);
                 }
             });
         }
-        log.info("Deleted OCSP Signer id={}, code='{}'", id, signer.getCode());
+        log.info("Deleted OCSP Signer id={}, code='{}' and {} owned key(s)", id, signer.getCode(), ownedKeys.size());
     }
 
     /**
@@ -736,47 +763,150 @@ public class OcspSignerManagementService {
                     .signer(signer)
                     .tokenDevice(device)
                     .priorityOrder(nextOrder)
-                    .role(nextOrder == 0 ? "PRIMARY" : "FAILOVER")
+                    .role("TOKEN")
                     .build());
             signer = signerRepository.save(signer);
-            log.info("Linked HSM Token '{}' to Signer '{}' (id={}, role={})",
-                    cleanDeviceId, signer.getCode(), signer.getId(), nextOrder == 0 ? "PRIMARY" : "FAILOVER");
+            log.info("Linked HSM Token '{}' to Signer '{}' (id={}, priorityOrder={})",
+                    cleanDeviceId, signer.getCode(), signer.getId(), nextOrder);
         }
         return toDto(signer, mapLiveDevices());
     }
 
     /**
-     * Unlinks an HSM Crypto Token from this Signer (at least one token must remain bound).
+     * Unlinks an HSM Crypto Token from this Signer and removes all non-active keys owned by this
+     * Signer on that token. Blocks if any key of this Signer on that token is currently ACTIVE.
      */
     @Transactional
     public SignerDto unlinkTokenFromSigner(Long signerId, String deviceId) {
         OcspSignerEntity signer = requireSigner(signerId);
         String cleanDeviceId = requireClean(deviceId, "deviceId");
-        if (signer.getTokens().size() <= 1) {
-            throw new IllegalStateException("Cannot unlink the last remaining HSM Token from signer '" + signer.getCode() + "'");
-        }
-        boolean holdsActiveKey = keyRepository.findAllBySigner_IdOrderByIdDesc(signerId).stream()
-                .anyMatch(k -> k.isActive() && k.getTokenDevice() != null
-                        && cleanDeviceId.equals(k.getTokenDevice().getDeviceId()))
-                || (signer.isActive() && signer.getKey() != null && signer.getKey().getTokenDevice() != null
-                        && cleanDeviceId.equals(signer.getKey().getTokenDevice().getDeviceId()));
-        if (holdsActiveKey) {
-            throw new IllegalStateException("Cannot unlink HSM Token '" + cleanDeviceId
-                    + "': it holds an ACTIVE key of this signer. Deactivate or rotate the key first.");
-        }
-        boolean removed = signer.getTokens().removeIf(t -> t.getTokenDevice() != null
-                && cleanDeviceId.equals(t.getTokenDevice().getDeviceId()));
-        if (!removed) {
+        boolean isLinked = signer.getTokens().stream()
+                .anyMatch(t -> t.getTokenDevice() != null
+                        && cleanDeviceId.equals(t.getTokenDevice().getDeviceId()));
+        if (!isLinked) {
             throw new IllegalArgumentException("HSM Token '" + cleanDeviceId + "' is not linked to signer " + signerId);
         }
+
+        int removedKeys = cleanupRemovedTokensAndKeys(signer, Set.of(cleanDeviceId));
+
+        signer.getTokens().removeIf(t -> t.getTokenDevice() != null
+                && cleanDeviceId.equals(t.getTokenDevice().getDeviceId()));
         signer.getTokens().sort(java.util.Comparator.comparingInt(OcspSignerTokenEntity::getPriorityOrder));
         for (int i = 0; i < signer.getTokens().size(); i++) {
             signer.getTokens().get(i).setPriorityOrder(i);
-            signer.getTokens().get(i).setRole(i == 0 ? "PRIMARY" : "FAILOVER");
+            signer.getTokens().get(i).setRole("TOKEN");
         }
         OcspSignerEntity saved = signerRepository.save(signer);
-        log.info("Unlinked HSM Token '{}' from Signer '{}' (id={})", cleanDeviceId, saved.getCode(), saved.getId());
+        log.info("Unlinked HSM Token '{}' from Signer '{}' (id={}, removedKeys={})",
+                cleanDeviceId, saved.getCode(), saved.getId(), removedKeys);
         return toDto(saved, mapLiveDevices());
+    }
+
+    private int cleanupRemovedTokensAndKeys(OcspSignerEntity signer, Set<String> removedDeviceIds) {
+        if (removedDeviceIds == null || removedDeviceIds.isEmpty() || signer.getId() == null) {
+            return 0;
+        }
+        List<OcspKeyEntity> ownedKeys = keyRepository.findAllBySigner_IdOrderByIdDesc(signer.getId());
+        boolean anyExplicitActive = ownedKeys.stream().anyMatch(OcspKeyEntity::isActive);
+
+        List<OcspKeyEntity> keysToRemove = ownedKeys.stream()
+                .filter(k -> k.getTokenDevice() != null
+                        && k.getTokenDevice().getDeviceId() != null
+                        && removedDeviceIds.contains(k.getTokenDevice().getDeviceId()))
+                .toList();
+
+        for (OcspKeyEntity k : keysToRemove) {
+            boolean isKeyActive = k.isActive()
+                    || (!anyExplicitActive && signer.isActive()
+                            && signer.getKey() != null && signer.getKey().getId().equals(k.getId()));
+            if (isKeyActive) {
+                String tokId = k.getTokenDevice().getDeviceId();
+                throw new IllegalStateException("Cannot unlink HSM Token '" + tokId
+                        + "': it holds an ACTIVE key ('" + k.getKeyLabel() + "') of this signer. Deactivate the key first.");
+            }
+        }
+
+        if (keysToRemove.isEmpty()) {
+            return 0;
+        }
+
+        Set<Long> removedKeyIds = keysToRemove.stream()
+                .map(OcspKeyEntity::getId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<OcspKeyEntity> remainingKeys = ownedKeys.stream()
+                .filter(k -> k.getId() == null || !removedKeyIds.contains(k.getId()))
+                .toList();
+
+        boolean currentSignerKeyRemoved = signer.getKey() != null
+                && signer.getKey().getId() != null
+                && removedKeyIds.contains(signer.getKey().getId());
+
+        if (currentSignerKeyRemoved || remainingKeys.isEmpty()) {
+            OcspKeyEntity replacement = remainingKeys.stream()
+                    .sorted(java.util.Comparator
+                            .comparing(OcspKeyEntity::isActive).reversed()
+                            .thenComparing((OcspKeyEntity k) -> k.getCertificatePem() != null && !k.getCertificatePem().isBlank(), java.util.Comparator.reverseOrder())
+                            .thenComparing((OcspKeyEntity k) -> k.getCsrPem() != null && !k.getCsrPem().isBlank(), java.util.Comparator.reverseOrder()))
+                    .findFirst()
+                    .orElse(null);
+
+            signer.setKey(replacement);
+            if (replacement != null) {
+                signer.setKeyLabel(replacement.getKeyLabel());
+                signer.setKeyAlgorithm(replacement.getKeyAlgorithm());
+                signer.setKeySize(replacement.getKeySize());
+                signer.setCsrPem(replacement.getCsrPem());
+                signer.setCsrGeneratedAt(replacement.getCsrGeneratedAt());
+                signer.setCertificatePem(replacement.getCertificatePem());
+                signer.setCertSubjectDn(replacement.getCertSubjectDn());
+                signer.setCertIssuerDn(replacement.getCertIssuerDn());
+                signer.setCertSerialNumber(replacement.getCertSerialNumber());
+                signer.setCertNotBefore(replacement.getCertNotBefore());
+                signer.setCertNotAfter(replacement.getCertNotAfter());
+                signer.setSigningCertificateId(replacement.getSigningCertificateId());
+                if (!signer.isActive()) {
+                    if (replacement.getCertificatePem() != null && !replacement.getCertificatePem().isBlank()) {
+                        signer.setStatus("CERT_IMPORTED");
+                    } else if (replacement.getCsrPem() != null && !replacement.getCsrPem().isBlank()) {
+                        signer.setStatus("CSR_GENERATED");
+                    } else {
+                        signer.setStatus("DRAFT");
+                    }
+                }
+            } else {
+                signer.setCsrPem(null);
+                signer.setCsrGeneratedAt(null);
+                signer.setCertificatePem(null);
+                signer.setCertSubjectDn(null);
+                signer.setCertIssuerDn(null);
+                signer.setCertSerialNumber(null);
+                signer.setCertNotBefore(null);
+                signer.setCertNotAfter(null);
+                signer.setSigningCertificateId(null);
+                signer.setActive(false);
+                signer.setStatus("DRAFT");
+            }
+            signerRepository.save(signer);
+        }
+
+        Set<Long> remainingCertIds = remainingKeys.stream()
+                .map(OcspKeyEntity::getSigningCertificateId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        for (OcspKeyEntity k : keysToRemove) {
+            Long scId = k.getSigningCertificateId();
+            keyRepository.delete(k);
+            if (scId != null && !remainingCertIds.contains(scId)) {
+                signingCertRepository.findById(scId).ifPresent(sc -> {
+                    if (!sc.isActive()) {
+                        signingCertRepository.delete(sc);
+                    }
+                });
+            }
+        }
+        return keysToRemove.size();
     }
 
     /**
@@ -821,6 +951,10 @@ public class OcspSignerManagementService {
     @Transactional
     public SignerDto activateSigner(Long id) {
         OcspSignerEntity signer = requireSigner(id);
+        if (signer.getTokens() == null || signer.getTokens().isEmpty()) {
+            throw new IllegalStateException("Cannot activate signer '" + signer.getCode()
+                    + "': no HSM Crypto Token is linked. Link and unlock a token first.");
+        }
         Map<String, ProviderDeviceInfo> liveDevices = mapLiveDevices();
         if (!liveDevices.isEmpty() && signer.getTokens() != null && !signer.getTokens().isEmpty()) {
             boolean anyTokenActive = signer.getTokens().stream().anyMatch(t -> {
@@ -1005,17 +1139,16 @@ public class OcspSignerManagementService {
 
         for (int i = 0; i < orderedTokens.size(); i++) {
             CryptoDeviceEntity dev = orderedTokens.get(i);
-            String role = (i == 0) ? "PRIMARY" : "FAILOVER";
             OcspSignerTokenEntity existing = existingByDeviceId.get(dev.getDeviceId());
             if (existing != null) {
                 existing.setPriorityOrder(i);
-                existing.setRole(role);
+                existing.setRole("TOKEN");
             } else {
                 signer.getTokens().add(OcspSignerTokenEntity.builder()
                         .signer(signer)
                         .tokenDevice(dev)
                         .priorityOrder(i)
-                        .role(role)
+                        .role("TOKEN")
                         .build());
             }
         }
@@ -1108,7 +1241,7 @@ public class OcspSignerManagementService {
                         resolvedSlotId,
                         dev.getSlotListIndex(),
                         t.getPriorityOrder(),
-                        t.getRole(),
+                        "TOKEN",
                         state,
                         healthy,
                         keyRegistered
@@ -1116,11 +1249,12 @@ public class OcspSignerManagementService {
             }
         }
 
-        // Deterministically sort keys grouped by bound Token priorityOrder, then by lifecycle status, then by id ASC
+        // Keep only keys belonging to currently bound tokens, sorted by token priorityOrder, lifecycle status, and id ASC
         Map<String, Integer> tokenPriorityByCode = new java.util.HashMap<>();
         for (SignerDto.SignerTokenDto td : tokenDtos) {
             tokenPriorityByCode.put(td.deviceId(), td.priorityOrder());
         }
+        keyDtos.removeIf(k -> k.tokenDeviceCode() != null && !tokenPriorityByCode.containsKey(k.tokenDeviceCode()));
         keyDtos.sort(java.util.Comparator
                 .comparingInt((OcspKeyDto k) -> tokenPriorityByCode.getOrDefault(
                         k.tokenDeviceCode() != null ? k.tokenDeviceCode() : "", Integer.MAX_VALUE))
