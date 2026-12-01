@@ -49,3 +49,7 @@ mariadb-data/
 # Logs
 *.log
 logs/
+
+# JMeter runtime work & HTML report outputs
+perf/jmeter/work/
+perf/jmeter/results/
