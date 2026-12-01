@@ -144,7 +144,6 @@ class OcspSignerManagementServiceTest {
             storedKey.set(k);
             return k;
         });
-        when(keyRepository.findByKeyLabel(anyString())).thenAnswer(inv -> Optional.ofNullable(storedKey.get()));
 
         // 1. Create Signer with 2 ordered HSM Tokens (PRIMARY + FAILOVER) — 0 HSM token calls
         SignerDto created = service.createSigner(new SignerRequest(
@@ -217,7 +216,7 @@ class OcspSignerManagementServiceTest {
     }
 
     @Test
-    void createSignerAutoGeneratesUuidForCodeAndKeyLabelAndSupportsExistingKeyBinding() {
+    void createSignerAutoGeneratesUuidAndRejectsAttachingExistingKey() {
         when(deviceRepository.findByDeviceId("softhsm-primary")).thenReturn(Optional.of(tokenPrimary));
         when(ocspSigner.listProviders()).thenReturn(List.of());
         when(signerRepository.save(any(OcspSignerEntity.class))).thenAnswer(inv -> {
@@ -239,22 +238,12 @@ class OcspSignerManagementServiceTest {
 
         assertThat(created.code()).matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
         assertThat(created.keyLabel()).matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+        assertThat(created.keys()).isEmpty();
 
-        // Now bind an existing OcspKeyEntity (e.g. renewal signer)
-        OcspKeyEntity existingKey = OcspKeyEntity.builder()
-                .id(77L)
-                .keyLabel("550e8400-e29b-41d4-a716-446655440000")
-                .tokenDevice(tokenPrimary)
-                .keyAlgorithm("EC")
-                .keySize(256)
-                .publicKeyPem("-----BEGIN PUBLIC KEY-----\nMFkwEw...\n-----END PUBLIC KEY-----")
-                .publicKeySha1("abcd1234")
-                .build();
-        when(keyRepository.findById(77L)).thenReturn(Optional.of(existingKey));
-
-        SignerDto bound = service.createSigner(new SignerRequest(
+        // Attaching an existing key on createSigner MUST be rejected
+        assertThatThrownBy(() -> service.createSigner(new SignerRequest(
                 null,
-                "Renewal EC Signer",
+                "Illegal Reuse Signer",
                 "CN=Incert EC Signer,O=Incert,C=LU",
                 77L,
                 null,
@@ -262,13 +251,24 @@ class OcspSignerManagementServiceTest {
                 null,
                 "SHA256withECDSA",
                 List.of("softhsm-primary")
-        ));
+        )))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Attaching an existing key is not permitted");
 
-        assertThat(bound.keys()).hasSize(1);
-        assertThat(bound.keys().get(0).id()).isEqualTo(77L);
-        assertThat(bound.keyLabel()).isEqualTo("550e8400-e29b-41d4-a716-446655440000");
-        assertThat(bound.keyAlgorithm()).isEqualTo("EC");
-        assertThat(bound.keySize()).isEqualTo(256);
+        // Reusing a duplicate keyLabel already on HSM / ocsp_keys MUST also be rejected
+        when(keyRepository.existsByKeyLabel("preexisting-hsm-label")).thenReturn(true);
+        assertThatThrownBy(() -> service.createSigner(new SignerRequest(
+                null,
+                "Duplicate Label Signer",
+                "CN=Incert Dup,O=Incert,C=LU",
+                "preexisting-hsm-label",
+                "RSA",
+                2048,
+                "SHA256withRSA",
+                List.of("softhsm-primary")
+        )))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("already exists");
     }
 
     @Test
@@ -363,10 +363,13 @@ class OcspSignerManagementServiceTest {
     void ejbcaRulesEnforceSingleActiveKeyPerTokenAndMarkKeysUnavailableWhenTokenDeactivated() {
         OcspKeyEntity key1 = OcspKeyEntity.builder()
                 .id(201L).keyLabel("key-1").tokenDevice(tokenPrimary)
-                .keyAlgorithm("RSA").keySize(2048).publicKeyPem("PEM1").publicKeySha1("aaa").build();
+                .keyAlgorithm("RSA").keySize(2048).publicKeyPem("PEM1").publicKeySha1("aaa").active(true).build();
         OcspKeyEntity key2 = OcspKeyEntity.builder()
                 .id(202L).keyLabel("key-2").tokenDevice(tokenPrimary)
-                .keyAlgorithm("RSA").keySize(2048).publicKeyPem("PEM2").publicKeySha1("bbb").build();
+                .keyAlgorithm("RSA").keySize(2048).publicKeyPem("PEM2").publicKeySha1("bbb").active(false).build();
+        OcspKeyEntity externalUnassignedKey = OcspKeyEntity.builder()
+                .id(299L).keyLabel("external-hsm-key").tokenDevice(tokenPrimary)
+                .keyAlgorithm("RSA").keySize(2048).publicKeyPem("PEM_EXT").publicKeySha1("ext").active(false).build();
 
         OcspSignerEntity signer1 = OcspSignerEntity.builder()
                 .id(1L).code("s1").name("Signer 1").status("ACTIVE").subjectDn("CN=S1")
@@ -376,6 +379,7 @@ class OcspSignerManagementServiceTest {
                 .signingCertificateId(51L).active(true).build();
         signer1.getTokens().add(lu.incert.ocsp.signing.entity.OcspSignerTokenEntity.builder()
                 .id(1L).signer(signer1).tokenDevice(tokenPrimary).priorityOrder(0).role("PRIMARY").build());
+        key1.setSigner(signer1);
 
         OcspSignerEntity signer2 = OcspSignerEntity.builder()
                 .id(2L).code("s2").name("Signer 2").status("CERT_IMPORTED").subjectDn("CN=S2")
@@ -385,19 +389,22 @@ class OcspSignerManagementServiceTest {
                 .signingCertificateId(52L).active(false).build();
         signer2.getTokens().add(lu.incert.ocsp.signing.entity.OcspSignerTokenEntity.builder()
                 .id(2L).signer(signer2).tokenDevice(tokenPrimary).priorityOrder(0).role("PRIMARY").build());
+        key2.setSigner(signer2);
 
-        when(keyRepository.findAllByOrderByIdDesc()).thenReturn(List.of(key2, key1));
-        when(signerRepository.findAllByOrderByIdAsc()).thenReturn(List.of(signer1, signer2));
+        when(keyRepository.findAllByOrderByIdDesc()).thenReturn(List.of(externalUnassignedKey, key2, key1));
         when(signerRepository.findById(2L)).thenReturn(Optional.of(signer2));
         when(signerRepository.save(any(OcspSignerEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(keyRepository.findAllBySigner_IdOrderByIdDesc(2L)).thenReturn(List.of(key2));
+        when(keyRepository.save(any(OcspKeyEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        // 1. When token is DEACTIVATED (LOCKED), all keys in that token are UNAVAILABLE and activation is rejected
+        // 1. Unassigned external HSM keys are hidden; when token is LOCKED, signer keys are UNAVAILABLE
         when(ocspSigner.listProviders()).thenReturn(List.of(
                 new ProviderDeviceInfo("softhsm-primary", "PKCS11J", "/usr/lib/softhsm/libsofthsm2.so", null,
                         "ocsp-signing", 101L, "LOCKED", false, "LOCKED", List.of(), Map.of())
         ));
         var lockedKeys = service.listKeys();
         assertThat(lockedKeys).hasSize(2);
+        assertThat(lockedKeys).noneMatch(k -> "external-hsm-key".equals(k.keyLabel()));
         assertThat(lockedKeys).allSatisfy(k -> {
             assertThat(k.tokenActive()).isFalse();
             assertThat(k.status()).isEqualTo("UNAVAILABLE");
@@ -497,41 +504,94 @@ class OcspSignerManagementServiceTest {
     }
 
     @Test
-    void attachExistingKeyAndLinkUnlinkTokenWorkOnSigner() {
-        OcspSignerEntity signer = OcspSignerEntity.builder()
-                .id(12L).code("link-signer").name("Link Signer").status("DRAFT").subjectDn("CN=Link")
-                .keyLabel("initial").keyAlgorithm("RSA").keySize(2048)
-                .signatureAlgorithm("SHA256withRSA").active(false).build();
-        signer.getTokens().add(lu.incert.ocsp.signing.entity.OcspSignerTokenEntity.builder()
-                .id(120L).signer(signer).tokenDevice(tokenPrimary).priorityOrder(0).role("PRIMARY").build());
+    void exclusiveKeyIsolationPreventsCrossSignerOrUnassignedKeyAccessAndOrdersKeysByToken() {
+        OcspSignerEntity signer1 = OcspSignerEntity.builder()
+                .id(12L).code("signer-1").name("Signer 1").status("ACTIVE").subjectDn("CN=Signer1")
+                .keyLabel("s1-k1").keyAlgorithm("RSA").keySize(2048)
+                .signatureAlgorithm("SHA256withRSA").active(true).build();
+        signer1.getTokens().add(lu.incert.ocsp.signing.entity.OcspSignerTokenEntity.builder()
+                .id(120L).signer(signer1).tokenDevice(tokenPrimary).priorityOrder(0).role("PRIMARY").build());
 
-        OcspKeyEntity existingKey = OcspKeyEntity.builder()
-                .id(401L).keyLabel("preexisting-key").tokenDevice(tokenFailover)
+        OcspSignerEntity signer2 = OcspSignerEntity.builder()
+                .id(13L).code("signer-2").name("Signer 2").status("ACTIVE").subjectDn("CN=Signer2")
+                .keyLabel("s2-k1").keyAlgorithm("RSA").keySize(2048)
+                .signatureAlgorithm("SHA256withRSA").active(true).build();
+        signer2.getTokens().add(lu.incert.ocsp.signing.entity.OcspSignerTokenEntity.builder()
+                .id(130L).signer(signer2).tokenDevice(tokenPrimary).priorityOrder(0).role("PRIMARY").build());
+
+        // Pre-existing unassigned key on tokenPrimary + key belonging to signer2 on same tokenPrimary
+        OcspKeyEntity unassignedHsmKey = OcspKeyEntity.builder()
+                .id(401L).keyLabel("preexisting-hsm-key").tokenDevice(tokenPrimary)
                 .keyAlgorithm("RSA").keySize(2048).publicKeyPem("PEM").publicKeySha1("abc").active(false).build();
+        OcspKeyEntity signer2Key = OcspKeyEntity.builder()
+                .id(402L).keyLabel("signer2-owned-key").tokenDevice(tokenPrimary).signer(signer2)
+                .keyAlgorithm("RSA").keySize(2048).publicKeyPem("PEM2").publicKeySha1("def")
+                .certificatePem(sampleCertPem).certNotAfter(Instant.now().plus(30, ChronoUnit.DAYS))
+                .signingCertificateId(99L).active(true).build();
 
-        when(signerRepository.findById(12L)).thenReturn(Optional.of(signer));
+        // Keys owned by signer1 across tokenPrimary (priority 0) and tokenFailover (priority 1) in scrambled order
+        OcspKeyEntity s1PrimaryReady = OcspKeyEntity.builder()
+                .id(502L).keyLabel("s1-primary-ready").tokenDevice(tokenPrimary).signer(signer1)
+                .keyAlgorithm("RSA").keySize(2048).publicKeyPem("P1").publicKeySha1("s1")
+                .certificatePem(sampleCertPem).certNotAfter(Instant.now().plus(60, ChronoUnit.DAYS)).active(false).build();
+        OcspKeyEntity s1PrimaryActive = OcspKeyEntity.builder()
+                .id(501L).keyLabel("s1-primary-active").tokenDevice(tokenPrimary).signer(signer1)
+                .keyAlgorithm("RSA").keySize(2048).publicKeyPem("P2").publicKeySha1("s2")
+                .certificatePem(sampleCertPem).certNotAfter(Instant.now().plus(30, ChronoUnit.DAYS)).active(true).build();
+        OcspKeyEntity s1FailoverCsr = OcspKeyEntity.builder()
+                .id(504L).keyLabel("s1-failover-csr").tokenDevice(tokenFailover).signer(signer1)
+                .keyAlgorithm("RSA").keySize(2048).publicKeyPem("P3").publicKeySha1("s3")
+                .csrPem(sampleCsrPem).active(false).build();
+        OcspKeyEntity s1FailoverActive = OcspKeyEntity.builder()
+                .id(503L).keyLabel("s1-failover-active").tokenDevice(tokenFailover).signer(signer1)
+                .keyAlgorithm("RSA").keySize(2048).publicKeyPem("P4").publicKeySha1("s4")
+                .certificatePem(sampleCertPem).certNotAfter(Instant.now().plus(45, ChronoUnit.DAYS)).active(true).build();
+
+        when(signerRepository.findById(12L)).thenReturn(Optional.of(signer1));
         when(signerRepository.save(any(OcspSignerEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(keyRepository.findById(401L)).thenReturn(Optional.of(existingKey));
-        when(keyRepository.save(any(OcspKeyEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(keyRepository.findAllBySigner_IdOrderByIdDesc(12L)).thenReturn(List.of(existingKey));
+        when(keyRepository.findById(401L)).thenReturn(Optional.of(unassignedHsmKey));
+        when(keyRepository.findById(402L)).thenReturn(Optional.of(signer2Key));
+        when(keyRepository.findAllBySigner_IdOrderByIdDesc(12L))
+                .thenReturn(List.of(s1FailoverCsr, s1PrimaryReady, s1FailoverActive, s1PrimaryActive));
         when(deviceRepository.findByDeviceId("softhsm-secondary")).thenReturn(Optional.of(tokenFailover));
-        when(ocspSigner.listProviders()).thenReturn(List.of());
+        when(ocspSigner.listProviders()).thenReturn(List.of(
+                new ProviderDeviceInfo("softhsm-primary", "PKCS11J", "/usr/lib/softhsm/libsofthsm2.so", null,
+                        "ocsp-signing", 101L, "ACTIVE", true, "ACTIVE", List.of(), Map.of()),
+                new ProviderDeviceInfo("softhsm-secondary", "PKCS11J", "/usr/lib/softhsm/libsofthsm2.so", null,
+                        "ocsp-signing-2", 202L, "ACTIVE", true, "ACTIVE", List.of(), Map.of())
+        ));
 
-        // Attach existing key on tokenFailover -> automatically links tokenFailover too!
-        SignerDto afterAttach = service.attachKeyToSigner(12L, 401L);
-        assertThat(existingKey.getSigner()).isSameAs(signer);
-        assertThat(afterAttach.tokens()).hasSize(2);
-        assertThat(afterAttach.keys()).hasSize(1);
-        assertThat(afterAttach.keys().get(0).keyLabel()).isEqualTo("preexisting-key");
+        // 1. Signer 1 CANNOT hijack unassigned HSM key or Signer 2's key on the same token
+        assertThatThrownBy(() -> service.activateKey(12L, 401L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does not belong to signer");
+        assertThatThrownBy(() -> service.activateKey(12L, 402L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does not belong to signer");
+        assertThatThrownBy(() -> service.deleteSignerKey(12L, 401L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does not belong to signer");
 
-        // Unlink tokenFailover
+        // 2. Link tokenFailover -> keys in DTO are grouped by Token priorityOrder (PRIMARY then FAILOVER)
+        //    and ordered deterministically within each token (ACTIVE -> READY -> CSR_PENDING)
+        SignerDto linked = service.linkTokenToSigner(12L, "softhsm-secondary");
+        assertThat(linked.tokens()).extracting(SignerDto.SignerTokenDto::deviceId)
+                .containsExactly("softhsm-primary", "softhsm-secondary");
+        assertThat(linked.keys()).extracting(lu.incert.ocsp.signing.dto.OcspKeyDto::keyLabel)
+                .containsExactly(
+                        "s1-primary-active",
+                        "s1-primary-ready",
+                        "s1-failover-active",
+                        "s1-failover-csr"
+                );
+
+        // 3. Unlink tokenFailover is guarded while active key exists, then works cleanly once deactivated
+        assertThatThrownBy(() -> service.unlinkTokenFromSigner(12L, "softhsm-secondary"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("holds an ACTIVE key");
+        s1FailoverActive.setActive(false);
         SignerDto afterUnlink = service.unlinkTokenFromSigner(12L, "softhsm-secondary");
         assertThat(afterUnlink.tokens()).hasSize(1);
         assertThat(afterUnlink.tokens().get(0).deviceId()).isEqualTo("softhsm-primary");
-
-        // Re-link tokenFailover explicitly
-        SignerDto afterRelink = service.linkTokenToSigner(12L, "softhsm-secondary");
-        assertThat(afterRelink.tokens()).hasSize(2);
-        assertThat(afterRelink.tokens().get(1).role()).isEqualTo("FAILOVER");
     }
 }

@@ -48,17 +48,14 @@ import {
     IconShieldCheck,
     IconPlayerPlay,
     IconPlayerPause,
-    IconDatabaseImport,
     IconHierarchy2,
     IconLink,
     IconUnlink,
 } from '@tabler/icons-react';
 import {
     getSignerById,
-    getOcspKeys,
     getCryptoDevices,
     generateSignerCsr,
-    attachKeyToSigner,
     linkTokenToSigner,
     unlinkTokenFromSigner,
     importSignerKeyCertificate,
@@ -69,7 +66,6 @@ import {
     deactivateSigner,
     activateCryptoDevice,
     deactivateCryptoDevice,
-    syncCryptoDeviceKeys,
 } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -108,43 +104,112 @@ function shortLabel(text, max = 22) {
     return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+function keyStatusRank(status) {
+    if (status === 'ACTIVE') return 0;
+    if (status === 'READY') return 1;
+    if (status === 'CSR_PENDING') return 2;
+    if (status === 'INACTIVE') return 3;
+    if (status === 'EXPIRED') return 4;
+    if (status === 'UNAVAILABLE') return 5;
+    return 6;
+}
+
+function sortKeysDeterministically(list) {
+    return [...(list || [])].sort((a, b) => {
+        const rankDiff = keyStatusRank(a.status) - keyStatusRank(b.status);
+        if (rankDiff !== 0) return rankDiff;
+        return (a.id ?? 0) - (b.id ?? 0);
+    });
+}
+
+function buildTokenKeyGroups(tokens = [], keys = []) {
+    const sortedTokens = [...tokens].sort((a, b) => (a.priorityOrder ?? 999) - (b.priorityOrder ?? 999));
+    const claimedKeyIds = new Set();
+    const groups = sortedTokens.map((token, idx) => {
+        const matched = keys.filter((k) => k.tokenDeviceCode === token.deviceId);
+        matched.forEach((k) => claimedKeyIds.add(k.id));
+        return {
+            token,
+            priorityIndex: idx + 1,
+            keys: sortKeysDeterministically(matched),
+        };
+    });
+
+    const unmatched = keys.filter((k) => !claimedKeyIds.has(k.id));
+    if (unmatched.length > 0) {
+        if (groups.length > 0) {
+            groups[0].keys = sortKeysDeterministically([...groups[0].keys, ...unmatched]);
+        } else {
+            groups.push({
+                token: {
+                    deviceId: unmatched[0]?.tokenDeviceCode || 'HSM',
+                    role: 'PRIMARY',
+                    activationState: unmatched[0]?.tokenActive ? 'ACTIVE' : 'LOCKED',
+                    tokenLabel: 'HSM Token',
+                    slotId: null,
+                },
+                priorityIndex: 1,
+                keys: sortKeysDeterministically(unmatched),
+            });
+        }
+    }
+    return groups;
+}
+
 /**
- * Interactive SVG Architecture Graph:
- *   Column 1: OCSP Signer (Key Binding)
- *   Column 2: Bound HSM Crypto Tokens (PRIMARY / FAILOVER, ACTIVE / DEACTIVATED)
- *   Column 3: Cryptographic Keys (ocsp_keys: ACTIVE / READY / CSR_PENDING / UNAVAILABLE)
- *   Column 4: X.509 Certificates (VALID / EXPIRED / AWAITING CERT)
+ * Interactive SVG Architecture Graph (Token-Grouped & Ordered Swimlanes):
+ *   Column 1: OCSP Signer (Exclusive Key Owner)
+ *   Column 2: Bound HSM Crypto Tokens (Ordered: 1° PRIMARY -> 2° FAILOVER ...)
+ *   Column 3: Signer-Owned Keys Grouped by Token & Ordered (ACTIVE -> READY -> CSR_PENDING -> STANDBY)
+ *   Column 4: X.509 Certificates
  */
 function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectToken }) {
-    const tokens = signer.tokens || [];
-    const keys = signer.keys || [];
+    const groups = buildTokenKeyGroups(signer.tokens || [], signer.keys || []);
+    const totalKeys = (signer.keys || []).length;
 
-    const colX = { signer: 24, token: 300, key: 585, cert: 875 };
-    const boxW = { signer: 210, token: 215, key: 220, cert: 215 };
+    const colX = { signer: 24, token: 296, key: 588, cert: 880 };
+    const boxW = { signer: 210, token: 218, key: 224, cert: 215 };
     const nodeH = 74;
-    const gapY = 22;
+    const keyGapY = 16;
+    const laneHeaderH = 28;
+    const lanePadBottom = 14;
+    const laneGapY = 22;
+    const topStartY = 50;
+    const viewW = 1120;
 
-    const maxRows = Math.max(1, tokens.length, keys.length);
-    const totalHeight = Math.max(260, 68 + maxRows * (nodeH + gapY) + 20);
-    const viewW = 1115;
+    let cursorY = topStartY;
+    const lanes = groups.map((group) => {
+        const slotCount = Math.max(1, group.keys.length);
+        const keysBlockH = slotCount * nodeH + (slotCount - 1) * keyGapY;
+        const laneH = laneHeaderH + keysBlockH + lanePadBottom;
+        const laneY = cursorY;
+        const keysStartY = laneY + laneHeaderH;
+        const tokenY = keysStartY + (keysBlockH - nodeH) / 2;
+        const keyRows = group.keys.map((k, kIdx) => ({
+            key: k,
+            orderInToken: kIdx + 1,
+            x: colX.key,
+            y: keysStartY + kIdx * (nodeH + keyGapY),
+        }));
+        cursorY += laneH + laneGapY;
+        return {
+            ...group,
+            laneY,
+            laneH,
+            keysStartY,
+            tokenX: colX.token,
+            tokenY,
+            keyRows,
+        };
+    });
 
-    const centerY = (count, idx) => {
-        const blockH = count * nodeH + (count - 1) * gapY;
-        const startY = Math.max(56, (totalHeight - blockH) / 2);
-        return startY + idx * (nodeH + gapY);
-    };
-
-    const signerY = centerY(1, 0);
-    const tokenPositions = tokens.map((t, i) => ({
-        token: t,
-        x: colX.token,
-        y: centerY(tokens.length, i),
-    }));
-    const keyPositions = keys.map((k, i) => ({
-        key: k,
-        x: colX.key,
-        y: centerY(keys.length, i),
-    }));
+    const allLanesBottom = lanes.length > 0
+        ? lanes[lanes.length - 1].laneY + lanes[lanes.length - 1].laneH
+        : topStartY + nodeH + 40;
+    const totalHeight = Math.max(250, allLanesBottom + 20);
+    const signerY = lanes.length > 0
+        ? topStartY + ((allLanesBottom - topStartY) - nodeH) / 2
+        : (totalHeight - nodeH) / 2;
 
     const bezier = (x1, y1, x2, y2) => {
         const mx = (x1 + x2) / 2;
@@ -161,12 +226,14 @@ function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectT
     };
 
     const signerBorder = statusStroke(signer.status);
+    const laneLeftX = colX.token - 14;
+    const laneWidth = (colX.cert + boxW.cert + 14) - laneLeftX;
 
     return (
         <Box style={{ width: '100%', overflowX: 'auto' }}>
             <svg
                 viewBox={`0 0 ${viewW} ${totalHeight}`}
-                style={{ width: '100%', minWidth: 880, height: 'auto', display: 'block' }}
+                style={{ width: '100%', minWidth: 900, height: 'auto', display: 'block' }}
             >
                 <defs>
                     <filter id="glowGreen" x="-20%" y="-20%" width="140%" height="140%">
@@ -194,28 +261,59 @@ function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectT
                 </defs>
 
                 {/* Column Header Labels */}
-                <text x={colX.signer + boxW.signer / 2} y={28} textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="700" letterSpacing="1">
-                    1. OCSP SIGNER (BINDING)
+                <text x={colX.signer + boxW.signer / 2} y={26} textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="700" letterSpacing="1">
+                    1. OCSP SIGNER (ISOLATED)
                 </text>
-                <text x={colX.token + boxW.token / 2} y={28} textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="700" letterSpacing="1">
-                    2. HSM CRYPTO TOKENS ({tokens.length})
+                <text x={colX.token + boxW.token / 2} y={26} textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="700" letterSpacing="1">
+                    2. HSM TOKENS ({lanes.length})
                 </text>
-                <text x={colX.key + boxW.key / 2} y={28} textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="700" letterSpacing="1">
-                    3. KEYS IN TOKEN ({keys.length})
+                <text x={colX.key + boxW.key / 2} y={26} textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="700" letterSpacing="1">
+                    3. SIGNER KEYS BY TOKEN ({totalKeys})
                 </text>
-                <text x={colX.cert + boxW.cert / 2} y={28} textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="700" letterSpacing="1">
+                <text x={colX.cert + boxW.cert / 2} y={26} textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="700" letterSpacing="1">
                     4. X.509 CERTIFICATES
                 </text>
 
+                {/* Token Swimlane Backgrounds */}
+                {lanes.map((lane) => {
+                    const isUp = lane.token.activationState === 'ACTIVE';
+                    const laneStroke = isUp ? 'rgba(56, 189, 248, 0.25)' : 'rgba(249, 115, 22, 0.25)';
+                    return (
+                        <g key={`lane-bg-${lane.token.deviceId}`}>
+                            <rect
+                                x={laneLeftX}
+                                y={lane.laneY}
+                                width={laneWidth}
+                                height={lane.laneH}
+                                rx="12"
+                                fill="rgba(15, 23, 42, 0.42)"
+                                stroke={laneStroke}
+                                strokeWidth="1"
+                                strokeDasharray="4 4"
+                            />
+                            <text
+                                x={laneLeftX + 14}
+                                y={lane.laneY + 18}
+                                fill={isUp ? '#7dd3fc' : '#fdba74'}
+                                fontSize="10"
+                                fontWeight="700"
+                                letterSpacing="0.7"
+                            >
+                                {`TOKEN GROUP #${lane.priorityIndex} · ${lane.token.role || 'TOKEN'} · ${lane.token.deviceId} (${lane.keys.length} owned key${lane.keys.length === 1 ? '' : 's'})`}
+                            </text>
+                        </g>
+                    );
+                })}
+
                 {/* Edges: Signer -> Tokens */}
-                {tokenPositions.map(({ token, x, y }) => {
-                    const isUp = token.activationState === 'ACTIVE';
+                {lanes.map((lane) => {
+                    const isUp = lane.token.activationState === 'ACTIVE';
                     const stroke = isUp ? '#22c55e' : '#f97316';
                     const marker = isUp ? 'url(#arrowGreen)' : 'url(#arrowOrange)';
                     return (
                         <path
-                            key={`e-s-t-${token.deviceId}`}
-                            d={bezier(colX.signer + boxW.signer, signerY + nodeH / 2, x, y + nodeH / 2)}
+                            key={`e-s-t-${lane.token.deviceId}`}
+                            d={bezier(colX.signer + boxW.signer, signerY + nodeH / 2, lane.tokenX, lane.tokenY + nodeH / 2)}
                             fill="none"
                             stroke={stroke}
                             strokeWidth={isUp ? 2.4 : 1.6}
@@ -226,56 +324,73 @@ function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectT
                     );
                 })}
 
-                {/* Edges: Tokens -> Keys */}
-                {keyPositions.map(({ key, x, y }) => {
-                    const parentToken = tokenPositions.find((tp) => tp.token.deviceId === key.tokenDeviceCode) || tokenPositions[0];
-                    if (!parentToken) return null;
-                    const stroke = statusStroke(key.status);
-                    const isActive = key.status === 'ACTIVE';
-                    const marker = isActive
-                        ? 'url(#arrowGreen)'
-                        : key.status === 'READY'
-                            ? 'url(#arrowTeal)'
-                            : key.status === 'CSR_PENDING'
-                                ? 'url(#arrowCyan)'
-                                : key.status === 'UNAVAILABLE'
-                                    ? 'url(#arrowOrange)'
-                                    : 'url(#arrowMuted)';
-                    return (
-                        <path
-                            key={`e-t-k-${key.id}`}
-                            d={bezier(parentToken.x + boxW.token, parentToken.y + nodeH / 2, x, y + nodeH / 2)}
-                            fill="none"
-                            stroke={stroke}
-                            strokeWidth={isActive ? 2.6 : 1.6}
-                            strokeDasharray={isActive ? undefined : '5 4'}
-                            markerEnd={marker}
-                            opacity={key.tokenActive ? 0.95 : 0.55}
-                        />
-                    );
-                })}
-
-                {/* Edges: Keys -> Certificates */}
-                {keyPositions.map(({ key, x, y }) => {
-                    const isActive = key.status === 'ACTIVE';
-                    const stroke = key.hasCertificate
-                        ? (isActive ? '#22c55e' : (key.status === 'EXPIRED' ? '#ef4444' : '#14b8a6'))
-                        : (key.hasCsr ? '#38bdf8' : '#475569');
-                    const marker = key.hasCertificate
-                        ? (isActive ? 'url(#arrowGreen)' : 'url(#arrowTeal)')
-                        : (key.hasCsr ? 'url(#arrowCyan)' : 'url(#arrowMuted)');
-                    return (
-                        <path
-                            key={`e-k-c-${key.id}`}
-                            d={bezier(x + boxW.key, y + nodeH / 2, colX.cert, y + nodeH / 2)}
-                            fill="none"
-                            stroke={stroke}
-                            strokeWidth={isActive ? 2.6 : 1.6}
-                            strokeDasharray={key.hasCertificate && isActive ? undefined : '5 4'}
-                            markerEnd={marker}
-                            opacity={key.tokenActive ? 0.95 : 0.55}
-                        />
-                    );
+                {/* Edges: Tokens -> Keys (or Empty Placeholder) & Keys -> Certificates */}
+                {lanes.map((lane) => {
+                    if (lane.keyRows.length === 0) {
+                        return (
+                            <g key={`e-empty-${lane.token.deviceId}`}>
+                                <path
+                                    d={bezier(lane.tokenX + boxW.token, lane.tokenY + nodeH / 2, colX.key, lane.keysStartY + nodeH / 2)}
+                                    fill="none"
+                                    stroke="#475569"
+                                    strokeWidth="1.4"
+                                    strokeDasharray="5 4"
+                                    markerEnd="url(#arrowMuted)"
+                                    opacity="0.55"
+                                />
+                                <path
+                                    d={bezier(colX.key + boxW.key, lane.keysStartY + nodeH / 2, colX.cert, lane.keysStartY + nodeH / 2)}
+                                    fill="none"
+                                    stroke="#475569"
+                                    strokeWidth="1.4"
+                                    strokeDasharray="5 4"
+                                    markerEnd="url(#arrowMuted)"
+                                    opacity="0.45"
+                                />
+                            </g>
+                        );
+                    }
+                    return lane.keyRows.map(({ key, x, y }) => {
+                        const keyStroke = statusStroke(key.status);
+                        const isActive = key.status === 'ACTIVE';
+                        const keyMarker = isActive
+                            ? 'url(#arrowGreen)'
+                            : key.status === 'READY'
+                                ? 'url(#arrowTeal)'
+                                : key.status === 'CSR_PENDING'
+                                    ? 'url(#arrowCyan)'
+                                    : key.status === 'UNAVAILABLE'
+                                        ? 'url(#arrowOrange)'
+                                        : 'url(#arrowMuted)';
+                        const certStroke = key.hasCertificate
+                            ? (isActive ? '#22c55e' : (key.status === 'EXPIRED' ? '#ef4444' : '#14b8a6'))
+                            : (key.hasCsr ? '#38bdf8' : '#475569');
+                        const certMarker = key.hasCertificate
+                            ? (isActive ? 'url(#arrowGreen)' : 'url(#arrowTeal)')
+                            : (key.hasCsr ? 'url(#arrowCyan)' : 'url(#arrowMuted)');
+                        return (
+                            <g key={`e-k-group-${key.id}`}>
+                                <path
+                                    d={bezier(lane.tokenX + boxW.token, lane.tokenY + nodeH / 2, x, y + nodeH / 2)}
+                                    fill="none"
+                                    stroke={keyStroke}
+                                    strokeWidth={isActive ? 2.6 : 1.6}
+                                    strokeDasharray={isActive ? undefined : '5 4'}
+                                    markerEnd={keyMarker}
+                                    opacity={key.tokenActive ? 0.95 : 0.55}
+                                />
+                                <path
+                                    d={bezier(x + boxW.key, y + nodeH / 2, colX.cert, y + nodeH / 2)}
+                                    fill="none"
+                                    stroke={certStroke}
+                                    strokeWidth={isActive ? 2.6 : 1.6}
+                                    strokeDasharray={key.hasCertificate && isActive ? undefined : '5 4'}
+                                    markerEnd={certMarker}
+                                    opacity={key.tokenActive ? 0.95 : 0.55}
+                                />
+                            </g>
+                        );
+                    });
                 })}
 
                 {/* Column 1 Node: Signer */}
@@ -301,148 +416,145 @@ function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectT
                     </text>
                 </g>
 
-                {/* Column 2 Nodes: HSM Tokens */}
-                {tokenPositions.map(({ token, x, y }) => {
+                {/* Columns 2, 3, 4 Rendered per Token Swimlane */}
+                {lanes.map((lane) => {
+                    const { token, priorityIndex, tokenX, tokenY, keysStartY, keyRows } = lane;
                     const isUp = token.activationState === 'ACTIVE';
-                    const border = isUp ? '#22c55e' : '#f97316';
-                    const tokenKeyCount = keys.filter((k) => k.tokenDeviceCode === token.deviceId).length;
+                    const tokenBorder = isUp ? '#22c55e' : '#f97316';
                     return (
-                        <g
-                            key={`n-t-${token.deviceId}`}
-                            transform={`translate(${x}, ${y})`}
-                            style={{ cursor: 'pointer' }}
-                            onClick={() => onSelectToken && onSelectToken(token)}
-                        >
-                            <rect
-                                width={boxW.token}
-                                height={nodeH}
-                                rx="10"
-                                fill={isUp ? '#0b1f1a' : '#1f140d'}
-                                stroke={border}
-                                strokeWidth={isUp ? 2.2 : 1.5}
-                            />
-                            <circle cx="18" cy="20" r="5" fill={border} />
-                            <text x="30" y="24" fill="#f8fafc" fontSize="12" fontWeight="700" fontFamily="monospace">
-                                {shortLabel(token.deviceId, 19)}
-                            </text>
-                            <text x="16" y="42" fill={border} fontSize="10" fontWeight="700">
-                                {token.role} · {isUp ? 'ACTIVE (UNLOCKED)' : 'DEACTIVATED (LOCKED)'}
-                            </text>
-                            <text x="16" y="59" fill="#94a3b8" fontSize="10">
-                                {shortLabel(token.tokenLabel || `slot ${token.slotId ?? '?'}`, 18)} · {tokenKeyCount} key{tokenKeyCount === 1 ? '' : 's'}
-                            </text>
+                        <g key={`lane-nodes-${token.deviceId}`}>
+                            {/* Column 2: HSM Token Node */}
+                            <g
+                                transform={`translate(${tokenX}, ${tokenY})`}
+                                style={{ cursor: 'pointer' }}
+                                onClick={() => onSelectToken && onSelectToken(token)}
+                            >
+                                <rect
+                                    width={boxW.token}
+                                    height={nodeH}
+                                    rx="10"
+                                    fill={isUp ? '#0b1f1a' : '#1f140d'}
+                                    stroke={tokenBorder}
+                                    strokeWidth={isUp ? 2.2 : 1.5}
+                                />
+                                <circle cx="18" cy="20" r="5" fill={tokenBorder} />
+                                <text x="30" y="24" fill="#f8fafc" fontSize="12" fontWeight="700" fontFamily="monospace">
+                                    {shortLabel(token.deviceId, 19)}
+                                </text>
+                                <text x="16" y="42" fill={tokenBorder} fontSize="10" fontWeight="700">
+                                    #{priorityIndex} {token.role} · {isUp ? 'ACTIVE (UNLOCKED)' : 'DEACTIVATED'}
+                                </text>
+                                <text x="16" y="59" fill="#94a3b8" fontSize="10">
+                                    {shortLabel(token.tokenLabel || `slot ${token.slotId ?? '?'}`, 18)} · {keyRows.length} key{keyRows.length === 1 ? '' : 's'}
+                                </text>
+                            </g>
+
+                            {/* Column 3 & 4: Keys & Certificates inside this Token */}
+                            {keyRows.length === 0 ? (
+                                <>
+                                    <g transform={`translate(${colX.key}, ${keysStartY})`}>
+                                        <rect width={boxW.key} height={nodeH} rx="10" fill="#0f172a" stroke="#475569" strokeDasharray="5 4" strokeWidth="1.5" />
+                                        <text x={boxW.key / 2} y="34" textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="600">
+                                            No Signer Keys in Token
+                                        </text>
+                                        <text x={boxW.key / 2} y="52" textAnchor="middle" fill="#64748b" fontSize="10">
+                                            Generate Key &amp; CSR to create
+                                        </text>
+                                    </g>
+                                    <g transform={`translate(${colX.cert}, ${keysStartY})`}>
+                                        <rect width={boxW.cert} height={nodeH} rx="10" fill="#0f172a" stroke="#475569" strokeDasharray="5 4" strokeWidth="1.5" />
+                                        <text x={boxW.cert / 2} y="41" textAnchor="middle" fill="#64748b" fontSize="11">
+                                            No Certificate
+                                        </text>
+                                    </g>
+                                </>
+                            ) : (
+                                keyRows.map(({ key, orderInToken, x, y }) => {
+                                    const keyBorder = statusStroke(key.status);
+                                    const isSelected = selectedKeyId === key.id;
+                                    const isActive = key.status === 'ACTIVE';
+                                    const certBorder = key.hasCertificate
+                                        ? (key.status === 'EXPIRED' ? '#ef4444' : (isActive ? '#22c55e' : '#14b8a6'))
+                                        : (key.hasCsr ? '#38bdf8' : '#475569');
+                                    return (
+                                        <g key={`row-k-c-${key.id}`}>
+                                            {/* Key Node */}
+                                            <g
+                                                transform={`translate(${x}, ${y})`}
+                                                style={{ cursor: 'pointer', opacity: key.tokenActive ? 1 : 0.65 }}
+                                                onClick={() => onSelectKey && onSelectKey(key)}
+                                            >
+                                                <rect
+                                                    width={boxW.key}
+                                                    height={nodeH}
+                                                    rx="10"
+                                                    fill={isSelected ? '#1e1b4b' : (isActive ? '#0b1f1a' : '#0f172a')}
+                                                    stroke={isSelected ? '#818cf8' : keyBorder}
+                                                    strokeWidth={isSelected || isActive ? 2.4 : 1.5}
+                                                    filter={isActive ? 'url(#glowGreen)' : undefined}
+                                                />
+                                                <text x="14" y="22" fill="#f8fafc" fontSize="11.5" fontWeight="700" fontFamily="monospace">
+                                                    {orderInToken}. {shortLabel(key.keyLabel, 19)}
+                                                </text>
+                                                <text x="14" y="40" fill={keyBorder} fontSize="10" fontWeight="700">
+                                                    {key.status} · Key #{key.id}{!key.tokenActive ? ' (LOCKED)' : ''}
+                                                </text>
+                                                <text x="14" y="58" fill="#94a3b8" fontSize="10">
+                                                    {key.keyAlgorithm} {key.keySize} · SKI {shortLabel(key.publicKeySha1, 12)}
+                                                </text>
+                                            </g>
+
+                                            {/* Certificate Node */}
+                                            <g
+                                                transform={`translate(${colX.cert}, ${y})`}
+                                                style={{ cursor: 'pointer', opacity: key.tokenActive ? 1 : 0.7 }}
+                                                onClick={() => onSelectKey && onSelectKey(key)}
+                                            >
+                                                <rect
+                                                    width={boxW.cert}
+                                                    height={nodeH}
+                                                    rx="10"
+                                                    fill={key.hasCertificate ? '#0f172a' : '#0b1120'}
+                                                    stroke={certBorder}
+                                                    strokeWidth={isActive ? 2.2 : 1.4}
+                                                    strokeDasharray={key.hasCertificate ? undefined : '5 4'}
+                                                />
+                                                {key.hasCertificate ? (
+                                                    <>
+                                                        <text x="14" y="22" fill="#f8fafc" fontSize="11" fontWeight="700">
+                                                            X.509 OCSP Signer Cert
+                                                        </text>
+                                                        <text x="14" y="40" fill={certBorder} fontSize="10" fontWeight="700">
+                                                            {key.status === 'EXPIRED'
+                                                                ? 'EXPIRED'
+                                                                : `VALID (${key.certDaysUntilExpiry ?? '?'}d left)`}
+                                                        </text>
+                                                        <text x="14" y="58" fill="#94a3b8" fontSize="9.5" fontFamily="monospace">
+                                                            SN: {shortLabel(key.certSerialNumber, 20)}
+                                                        </text>
+                                                    </>
+                                                ) : key.hasCsr ? (
+                                                    <>
+                                                        <text x="14" y="28" fill="#38bdf8" fontSize="11" fontWeight="700">
+                                                            PKCS#10 CSR Ready
+                                                        </text>
+                                                        <text x="14" y="48" fill="#94a3b8" fontSize="10">
+                                                            Sign in CA &amp; Import Cert
+                                                        </text>
+                                                    </>
+                                                ) : (
+                                                    <text x={boxW.cert / 2} y="41" textAnchor="middle" fill="#64748b" fontSize="11">
+                                                        No CSR / Cert
+                                                    </text>
+                                                )}
+                                            </g>
+                                        </g>
+                                    );
+                                })
+                            )}
                         </g>
                     );
                 })}
-
-                {/* Column 3 Nodes: Keys */}
-                {keyPositions.length === 0 ? (
-                    <g transform={`translate(${colX.key}, ${signerY})`}>
-                        <rect width={boxW.key} height={nodeH} rx="10" fill="#0f172a" stroke="#475569" strokeDasharray="5 4" strokeWidth="1.5" />
-                        <text x={boxW.key / 2} y="34" textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="600">
-                            No Keys Generated Yet
-                        </text>
-                        <text x={boxW.key / 2} y="52" textAnchor="middle" fill="#64748b" fontSize="10">
-                            Click &quot;Generate Next Key &amp; CSR&quot;
-                        </text>
-                    </g>
-                ) : (
-                    keyPositions.map(({ key, x, y }) => {
-                        const border = statusStroke(key.status);
-                        const isSelected = selectedKeyId === key.id;
-                        const isActive = key.status === 'ACTIVE';
-                        return (
-                            <g
-                                key={`n-k-${key.id}`}
-                                transform={`translate(${x}, ${y})`}
-                                style={{ cursor: 'pointer', opacity: key.tokenActive ? 1 : 0.65 }}
-                                onClick={() => onSelectKey && onSelectKey(key)}
-                            >
-                                <rect
-                                    width={boxW.key}
-                                    height={nodeH}
-                                    rx="10"
-                                    fill={isSelected ? '#1e1b4b' : (isActive ? '#0b1f1a' : '#0f172a')}
-                                    stroke={isSelected ? '#818cf8' : border}
-                                    strokeWidth={isSelected || isActive ? 2.4 : 1.5}
-                                    filter={isActive ? 'url(#glowGreen)' : undefined}
-                                />
-                                <text x="14" y="22" fill="#f8fafc" fontSize="11.5" fontWeight="700" fontFamily="monospace">
-                                    #{key.id} · {shortLabel(key.keyLabel, 18)}
-                                </text>
-                                <text x="14" y="40" fill={border} fontSize="10" fontWeight="700">
-                                    {key.status}{!key.tokenActive ? ' (TOKEN LOCKED)' : ''}
-                                </text>
-                                <text x="14" y="58" fill="#94a3b8" fontSize="10">
-                                    {key.keyAlgorithm} {key.keySize} · SKI {shortLabel(key.publicKeySha1, 12)}
-                                </text>
-                            </g>
-                        );
-                    })
-                )}
-
-                {/* Column 4 Nodes: X.509 Certificates */}
-                {keyPositions.length === 0 ? (
-                    <g transform={`translate(${colX.cert}, ${signerY})`}>
-                        <rect width={boxW.cert} height={nodeH} rx="10" fill="#0f172a" stroke="#475569" strokeDasharray="5 4" strokeWidth="1.5" />
-                        <text x={boxW.cert / 2} y="41" textAnchor="middle" fill="#64748b" fontSize="11">
-                            No Certificate
-                        </text>
-                    </g>
-                ) : (
-                    keyPositions.map(({ key, y }) => {
-                        const isActive = key.status === 'ACTIVE';
-                        const border = key.hasCertificate
-                            ? (key.status === 'EXPIRED' ? '#ef4444' : (isActive ? '#22c55e' : '#14b8a6'))
-                            : (key.hasCsr ? '#38bdf8' : '#475569');
-                        return (
-                            <g
-                                key={`n-c-${key.id}`}
-                                transform={`translate(${colX.cert}, ${y})`}
-                                style={{ cursor: 'pointer', opacity: key.tokenActive ? 1 : 0.7 }}
-                                onClick={() => onSelectKey && onSelectKey(key)}
-                            >
-                                <rect
-                                    width={boxW.cert}
-                                    height={nodeH}
-                                    rx="10"
-                                    fill={key.hasCertificate ? '#0f172a' : '#0b1120'}
-                                    stroke={border}
-                                    strokeWidth={isActive ? 2.2 : 1.4}
-                                    strokeDasharray={key.hasCertificate ? undefined : '5 4'}
-                                />
-                                {key.hasCertificate ? (
-                                    <>
-                                        <text x="14" y="22" fill="#f8fafc" fontSize="11" fontWeight="700">
-                                            X.509 OCSP Signer Cert
-                                        </text>
-                                        <text x="14" y="40" fill={border} fontSize="10" fontWeight="700">
-                                            {key.status === 'EXPIRED'
-                                                ? 'EXPIRED'
-                                                : `VALID (${key.certDaysUntilExpiry ?? '?'}d left)`}
-                                        </text>
-                                        <text x="14" y="58" fill="#94a3b8" fontSize="9.5" fontFamily="monospace">
-                                            SN: {shortLabel(key.certSerialNumber, 20)}
-                                        </text>
-                                    </>
-                                ) : key.hasCsr ? (
-                                    <>
-                                        <text x="14" y="28" fill="#38bdf8" fontSize="11" fontWeight="700">
-                                            PKCS#10 CSR Ready
-                                        </text>
-                                        <text x="14" y="48" fill="#94a3b8" fontSize="10">
-                                            Sign in CA &amp; Import Cert
-                                        </text>
-                                    </>
-                                ) : (
-                                    <text x={boxW.cert / 2} y="41" textAnchor="middle" fill="#64748b" fontSize="11">
-                                        No CSR / Cert
-                                    </text>
-                                )}
-                            </g>
-                        );
-                    })
-                )}
             </svg>
         </Box>
     );
@@ -457,19 +569,15 @@ export const SignerDetailPage = () => {
     const canOperate = isAdmin || roleNames.includes('ROLE_AGENT');
 
     const [signer, setSigner] = useState(null);
-    const [allKeys, setAllKeys] = useState([]);
     const [allDevices, setAllDevices] = useState([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [syncingDeviceId, setSyncingDeviceId] = useState(null);
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(null);
 
     const [selectedKeyId, setSelectedKeyId] = useState(null);
 
     // Modals
-    const [attachKeyModalOpen, setAttachKeyModalOpen] = useState(false);
-    const [attachKeyId, setAttachKeyId] = useState('');
     const [linkTokenModalOpen, setLinkTokenModalOpen] = useState(false);
     const [linkTokenDeviceId, setLinkTokenDeviceId] = useState('');
     const [csrTokenPickerOpen, setCsrTokenPickerOpen] = useState(false);
@@ -489,13 +597,11 @@ export const SignerDetailPage = () => {
         try {
             setLoading(true);
             setError(null);
-            const [data, keysList, devicesList] = await Promise.all([
+            const [data, devicesList] = await Promise.all([
                 getSignerById(id),
-                getOcspKeys().catch(() => []),
                 getCryptoDevices().catch(() => []),
             ]);
             setSigner(data);
-            setAllKeys(keysList || []);
             setAllDevices(devicesList || []);
         } catch (err) {
             setError(err?.response?.data?.error || err?.message || 'Failed to load OCSP Signer');
@@ -510,6 +616,10 @@ export const SignerDetailPage = () => {
 
     const signerKeys = useMemo(
         () => (signer ? (signer.keys || []) : []),
+        [signer]
+    );
+    const tokenKeyGroups = useMemo(
+        () => (signer ? buildTokenKeyGroups(signer.tokens || [], signer.keys || []) : []),
         [signer]
     );
     const selectedKey = useMemo(
@@ -690,31 +800,6 @@ export const SignerDetailPage = () => {
         setDeactivateScope('THIS_NODE');
     };
 
-    const handleSyncTokenKeys = async (deviceId) => {
-        try {
-            setSyncingDeviceId(deviceId);
-            setError(null);
-            const synced = await syncCryptoDeviceKeys(deviceId);
-            setSuccess(`Synchronized ${synced.length} key(s) from HSM Token '${deviceId}'.`);
-            await fetchSigner();
-        } catch (err) {
-            setError(err?.response?.data?.error || err?.message || 'Failed to sync keys');
-        } finally {
-            setSyncingDeviceId(null);
-        }
-    };
-
-    const availableKeysToAttach = useMemo(() => {
-        if (!signer) return [];
-        const ownedIds = new Set(signerKeys.map((k) => k.id));
-        return allKeys
-            .filter((k) => !ownedIds.has(k.id) && !(k.boundSignerId && k.boundSignerId !== signer.id && k.active))
-            .map((k) => ({
-                value: String(k.id),
-                label: `#${k.id} · ${k.keyLabel} (${k.keyAlgorithm} ${k.keySize} · Token: ${k.tokenDeviceCode || 'HSM'} · ${k.status}${k.boundSignerName ? ' · currently on ' + k.boundSignerName : ''})`,
-            }));
-    }, [allKeys, signer, signerKeys]);
-
     const availableTokensToLink = useMemo(() => {
         if (!signer) return [];
         const boundIds = new Set((signer.tokens || []).map((t) => t.deviceId));
@@ -725,24 +810,6 @@ export const SignerDetailPage = () => {
                 label: `${d.deviceId} (${d.providerCode} · ${d.tokenLabel || 'slot ' + d.slotId} · ${d.activationState})`,
             }));
     }, [allDevices, signer]);
-
-    const handleAttachExistingKey = async (e) => {
-        e.preventDefault();
-        if (!signer || !attachKeyId) return;
-        try {
-            setSaving(true);
-            setError(null);
-            await attachKeyToSigner(signer.id, Number(attachKeyId));
-            setAttachKeyModalOpen(false);
-            setAttachKeyId('');
-            setSuccess(`Attached Key #${attachKeyId} to signer '${signer.name}'.`);
-            await fetchSigner();
-        } catch (err) {
-            setError(err?.response?.data?.error || err?.message || 'Failed to attach existing key');
-        } finally {
-            setSaving(false);
-        }
-    };
 
     const handleLinkToken = async (e) => {
         e.preventDefault();
@@ -1046,28 +1113,16 @@ export const SignerDetailPage = () => {
                                             <Table.Td style={{ textAlign: 'right' }}>
                                                 <Group justify="flex-end" gap="xs">
                                                     {isAdmin && isUp && (
-                                                        <>
-                                                            <Button
-                                                                size="compact-xs"
-                                                                variant="light"
-                                                                color="cyan"
-                                                                leftSection={<IconDatabaseImport size={13} />}
-                                                                loading={syncingDeviceId === t.deviceId}
-                                                                onClick={() => handleSyncTokenKeys(t.deviceId)}
-                                                            >
-                                                                Sync Keys
-                                                            </Button>
-                                                            <Button
-                                                                size="compact-xs"
-                                                                variant="light"
-                                                                color="orange"
-                                                                leftSection={<IconLock size={13} />}
-                                                                loading={saving}
-                                                                onClick={() => handleLockToken(t.deviceId)}
-                                                            >
-                                                                Deactivate
-                                                            </Button>
-                                                        </>
+                                                        <Button
+                                                            size="compact-xs"
+                                                            variant="light"
+                                                            color="orange"
+                                                            leftSection={<IconLock size={13} />}
+                                                            loading={saving}
+                                                            onClick={() => handleLockToken(t.deviceId)}
+                                                        >
+                                                            Deactivate
+                                                        </Button>
                                                     )}
                                                     {isAdmin && !isUp && (
                                                         <Button
@@ -1104,178 +1159,213 @@ export const SignerDetailPage = () => {
                 </Paper>
 
                 {/* ============================================================= */}
-                {/* KEYS TABLE FOR THIS SIGNER                                    */}
+                {/* KEYS OWNED BY THIS SIGNER — GROUPED BY TOKEN & IN ORDER       */}
                 {/* ============================================================= */}
                 <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)' }}>
-                    <Group justify="space-between" mb="sm">
+                    <Group justify="space-between" mb="sm" wrap="wrap">
                         <Group gap="xs">
                             <IconKey size={18} color="#818cf8" />
                             <Title order={4} c="white">Keys Owned by This Signer ({signerKeys.length})</Title>
-                            <Badge size="xs" color="teal" variant="light">MAX 1 ACTIVE KEY PER TOKEN</Badge>
+                            <Badge size="xs" color="indigo" variant="light">EXCLUSIVE SIGNER ISOLATION</Badge>
+                            <Badge size="xs" color="teal" variant="light">GROUPED BY TOKEN · ORDERED</Badge>
                         </Group>
                         {canOperate && (
-                            <Group gap="xs">
-                                <Button
-                                    size="compact-xs"
-                                    variant="light"
-                                    color="indigo"
-                                    leftSection={<IconLink size={13} />}
-                                    disabled={availableKeysToAttach.length === 0}
-                                    onClick={() => {
-                                        setAttachKeyId(availableKeysToAttach[0]?.value || '');
-                                        setAttachKeyModalOpen(true);
-                                    }}
-                                >
-                                    Attach Existing Key
-                                </Button>
-                                <Button
-                                    size="compact-xs"
-                                    variant="light"
-                                    color="cyan"
-                                    leftSection={<IconPlus size={13} />}
-                                    disabled={!anyTokenActive}
-                                    loading={saving}
-                                    onClick={handleGenerateNextKeyCsr}
-                                >
-                                    Generate Next Key &amp; CSR
-                                </Button>
-                            </Group>
+                            <Button
+                                size="compact-xs"
+                                variant="light"
+                                color="cyan"
+                                leftSection={<IconPlus size={13} />}
+                                disabled={!anyTokenActive}
+                                loading={saving}
+                                onClick={handleGenerateNextKeyCsr}
+                            >
+                                Generate Next Key &amp; CSR
+                            </Button>
                         )}
                     </Group>
 
-                    {signerKeys.length === 0 ? (
+                    {tokenKeyGroups.length === 0 ? (
                         <Text size="sm" c="dimmed" py="md" ta="center">
-                            No keys generated for this signer yet. Activate a bound Crypto Token and click <b>Generate Next Key &amp; CSR</b>.
+                            No HSM Crypto Tokens linked to this signer yet.
                         </Text>
                     ) : (
-                        <Table.ScrollContainer minWidth={840}>
-                            <Table verticalSpacing="xs" highlightOnHover>
-                                <Table.Thead>
-                                    <Table.Tr>
-                                        <Table.Th>Key Status</Table.Th>
-                                        <Table.Th>Key Alias</Table.Th>
-                                        <Table.Th>Token</Table.Th>
-                                        <Table.Th>Algorithm</Table.Th>
-                                        <Table.Th>Public Key SHA-1 (SKI)</Table.Th>
-                                        <Table.Th>Certificate</Table.Th>
-                                        <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
-                                    </Table.Tr>
-                                </Table.Thead>
-                                <Table.Tbody>
-                                    {signerKeys.map((k) => {
-                                        const isKeyActive = k.status === 'ACTIVE' || k.active;
-                                        return (
-                                            <Table.Tr
-                                                key={k.id}
-                                                onClick={() => setSelectedKeyId(k.id)}
-                                                style={{
-                                                    cursor: 'pointer',
-                                                    opacity: k.tokenActive ? 1 : 0.6,
-                                                    backgroundColor: selectedKeyId === k.id
-                                                        ? 'rgba(99, 102, 241, 0.14)'
-                                                        : isKeyActive
-                                                            ? 'rgba(34, 197, 94, 0.08)'
-                                                            : undefined,
-                                                }}
-                                            >
-                                                <Table.Td><KeyStatusBadge status={k.status} /></Table.Td>
-                                                <Table.Td>
-                                                    <Code fz={11}>{k.keyLabel}</Code>
-                                                    <Text span size="10px" c="dimmed" ml={6}>#{k.id}</Text>
-                                                </Table.Td>
-                                                <Table.Td>
-                                                    <Group gap={5} wrap="nowrap">
-                                                        <Code fz={10}>{k.tokenDeviceCode || 'HSM'}</Code>
-                                                        <Badge size="xs" color={k.tokenActive ? 'green' : 'orange'} variant="dot">{k.tokenState}</Badge>
-                                                    </Group>
-                                                </Table.Td>
-                                                <Table.Td><Badge size="xs" color="cyan" variant="light">{k.keyAlgorithm} {k.keySize}</Badge></Table.Td>
-                                                <Table.Td><Code fz={10}>{k.publicKeySha1}</Code></Table.Td>
-                                                <Table.Td>
-                                                    {k.hasCertificate ? (
-                                                        <Group gap={5}>
-                                                            <Badge size="xs" color={k.status === 'EXPIRED' ? 'red' : 'teal'} variant="light">
-                                                                {k.status === 'EXPIRED' ? 'Expired' : `${k.certDaysUntilExpiry}d left`}
-                                                            </Badge>
-                                                            <Code fz={10}>{k.certSerialNumber}</Code>
-                                                        </Group>
-                                                    ) : k.hasCsr ? (
-                                                        <Text size="xs" c="cyan.3">CSR ready</Text>
-                                                    ) : (
-                                                        <Text size="xs" c="dimmed">None</Text>
-                                                    )}
-                                                </Table.Td>
-                                                <Table.Td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                                                    <Group justify="flex-end" gap={5} wrap="nowrap">
-                                                        <Tooltip label="Inspect Public Key">
-                                                            <ActionIcon size="sm" variant="subtle" color="cyan" onClick={() => setViewKeyModal(k)}>
-                                                                <IconEye size={14} />
-                                                            </ActionIcon>
-                                                        </Tooltip>
-                                                        {k.hasCsr && (
-                                                            <Button
-                                                                size="compact-xs"
-                                                                variant="subtle"
-                                                                color="cyan"
-                                                                onClick={() => setCsrModalData({
-                                                                    tokenDeviceId: k.tokenDeviceCode,
-                                                                    keyId: k.id,
-                                                                    keyLabel: k.keyLabel,
-                                                                    keyAlgorithm: k.keyAlgorithm,
-                                                                    keySize: k.keySize,
-                                                                    signatureAlgorithm: signer.signatureAlgorithm,
-                                                                    csrPem: k.csrPem,
-                                                                })}
-                                                            >
-                                                                CSR
-                                                            </Button>
-                                                        )}
-                                                        {canOperate && (
-                                                            <Button
-                                                                size="compact-xs"
-                                                                variant="light"
-                                                                color="indigo"
-                                                                onClick={() => { setCertModalKey(k); setCertPemInput(''); setCertActivateNow(false); }}
-                                                            >
-                                                                {k.hasCertificate ? 'Cert' : 'Import Cert'}
-                                                            </Button>
-                                                        )}
-                                                        {isAdmin && k.hasCertificate && !isKeyActive && (
-                                                            <Button
-                                                                size="compact-xs"
-                                                                variant="filled"
-                                                                color="green"
-                                                                disabled={!k.tokenActive}
-                                                                loading={saving}
-                                                                onClick={() => handleActivateKey(k)}
-                                                            >
-                                                                Set Active
-                                                            </Button>
-                                                        )}
-                                                        {isAdmin && isKeyActive && (
-                                                            <Button
-                                                                size="compact-xs"
-                                                                variant="light"
-                                                                color="orange"
-                                                                loading={saving}
-                                                                onClick={() => handleDeactivateKey(k)}
-                                                            >
-                                                                Deactivate
-                                                            </Button>
-                                                        )}
-                                                        {isAdmin && !isKeyActive && (
-                                                            <ActionIcon size="sm" variant="subtle" color="red" onClick={() => handleDeleteKey(k)}>
-                                                                <IconTrash size={14} />
-                                                            </ActionIcon>
-                                                        )}
-                                                    </Group>
-                                                </Table.Td>
-                                            </Table.Tr>
-                                        );
-                                    })}
-                                </Table.Tbody>
-                            </Table>
-                        </Table.ScrollContainer>
+                        <Stack gap="md">
+                            {tokenKeyGroups.map(({ token, priorityIndex, keys: tokenKeys }) => {
+                                const isTokenUp = token.activationState === 'ACTIVE';
+                                return (
+                                    <Paper
+                                        key={`token-group-${token.deviceId}`}
+                                        withBorder
+                                        p="sm"
+                                        radius="md"
+                                        style={{
+                                            backgroundColor: 'rgba(2, 6, 23, 0.45)',
+                                            borderColor: isTokenUp ? 'rgba(56, 189, 248, 0.3)' : 'rgba(249, 115, 22, 0.3)',
+                                        }}
+                                    >
+                                        <Group justify="space-between" mb="xs" wrap="wrap">
+                                            <Group gap="xs">
+                                                <Badge size="xs" color={token.role === 'PRIMARY' ? 'blue' : 'gray'} variant="filled">
+                                                    #{priorityIndex} {token.role || 'TOKEN'}
+                                                </Badge>
+                                                <Code>{token.deviceId}</Code>
+                                                <Badge size="xs" color={isTokenUp ? 'green' : 'orange'} variant="dot">
+                                                    {isTokenUp ? 'ACTIVE' : 'DEACTIVATED'}
+                                                </Badge>
+                                                <Text size="xs" c="dimmed">
+                                                    ({tokenKeys.length} signer-owned key{tokenKeys.length === 1 ? '' : 's'})
+                                                </Text>
+                                            </Group>
+                                            {canOperate && (
+                                                <Button
+                                                    size="compact-xs"
+                                                    variant="subtle"
+                                                    color="cyan"
+                                                    leftSection={<IconPlus size={12} />}
+                                                    disabled={!isTokenUp}
+                                                    loading={saving}
+                                                    onClick={() => runGenerateNextKeyCsr(token.deviceId)}
+                                                >
+                                                    Generate Key &amp; CSR in {token.deviceId}
+                                                </Button>
+                                            )}
+                                        </Group>
+
+                                        {tokenKeys.length === 0 ? (
+                                            <Text size="xs" c="dimmed" py="xs" pl="xs">
+                                                No keys generated for this signer in <Code fz={10}>{token.deviceId}</Code> yet. External or other signers&apos; keys on this token are strictly isolated and hidden.
+                                            </Text>
+                                        ) : (
+                                            <Table.ScrollContainer minWidth={820}>
+                                                <Table verticalSpacing="xs" highlightOnHover>
+                                                    <Table.Thead>
+                                                        <Table.Tr>
+                                                            <Table.Th style={{ width: 64 }}>Order</Table.Th>
+                                                            <Table.Th>Key Status</Table.Th>
+                                                            <Table.Th>Key Alias</Table.Th>
+                                                            <Table.Th>Algorithm</Table.Th>
+                                                            <Table.Th>Public Key SHA-1 (SKI)</Table.Th>
+                                                            <Table.Th>Certificate</Table.Th>
+                                                            <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
+                                                        </Table.Tr>
+                                                    </Table.Thead>
+                                                    <Table.Tbody>
+                                                        {tokenKeys.map((k, kIdx) => {
+                                                            const isKeyActive = k.status === 'ACTIVE' || k.active;
+                                                            return (
+                                                                <Table.Tr
+                                                                    key={k.id}
+                                                                    onClick={() => setSelectedKeyId(k.id)}
+                                                                    style={{
+                                                                        cursor: 'pointer',
+                                                                        opacity: k.tokenActive ? 1 : 0.6,
+                                                                        backgroundColor: selectedKeyId === k.id
+                                                                            ? 'rgba(99, 102, 241, 0.14)'
+                                                                            : isKeyActive
+                                                                                ? 'rgba(34, 197, 94, 0.08)'
+                                                                                : undefined,
+                                                                    }}
+                                                                >
+                                                                    <Table.Td>
+                                                                        <Badge size="xs" color="dark" variant="outline">{kIdx + 1}</Badge>
+                                                                    </Table.Td>
+                                                                    <Table.Td><KeyStatusBadge status={k.status} /></Table.Td>
+                                                                    <Table.Td>
+                                                                        <Code fz={11}>{k.keyLabel}</Code>
+                                                                        <Text span size="10px" c="dimmed" ml={6}>#{k.id}</Text>
+                                                                    </Table.Td>
+                                                                    <Table.Td><Badge size="xs" color="cyan" variant="light">{k.keyAlgorithm} {k.keySize}</Badge></Table.Td>
+                                                                    <Table.Td><Code fz={10}>{k.publicKeySha1}</Code></Table.Td>
+                                                                    <Table.Td>
+                                                                        {k.hasCertificate ? (
+                                                                            <Group gap={5}>
+                                                                                <Badge size="xs" color={k.status === 'EXPIRED' ? 'red' : 'teal'} variant="light">
+                                                                                    {k.status === 'EXPIRED' ? 'Expired' : `${k.certDaysUntilExpiry}d left`}
+                                                                                </Badge>
+                                                                                <Code fz={10}>{k.certSerialNumber}</Code>
+                                                                            </Group>
+                                                                        ) : k.hasCsr ? (
+                                                                            <Text size="xs" c="cyan.3">CSR ready</Text>
+                                                                        ) : (
+                                                                            <Text size="xs" c="dimmed">None</Text>
+                                                                        )}
+                                                                    </Table.Td>
+                                                                    <Table.Td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                                                                        <Group justify="flex-end" gap={5} wrap="nowrap">
+                                                                            <Tooltip label="Inspect Public Key">
+                                                                                <ActionIcon size="sm" variant="subtle" color="cyan" onClick={() => setViewKeyModal(k)}>
+                                                                                    <IconEye size={14} />
+                                                                                </ActionIcon>
+                                                                            </Tooltip>
+                                                                            {k.hasCsr && (
+                                                                                <Button
+                                                                                    size="compact-xs"
+                                                                                    variant="subtle"
+                                                                                    color="cyan"
+                                                                                    onClick={() => setCsrModalData({
+                                                                                        tokenDeviceId: k.tokenDeviceCode,
+                                                                                        keyId: k.id,
+                                                                                        keyLabel: k.keyLabel,
+                                                                                        keyAlgorithm: k.keyAlgorithm,
+                                                                                        keySize: k.keySize,
+                                                                                        signatureAlgorithm: signer.signatureAlgorithm,
+                                                                                        csrPem: k.csrPem,
+                                                                                    })}
+                                                                                >
+                                                                                    CSR
+                                                                                </Button>
+                                                                            )}
+                                                                            {canOperate && (
+                                                                                <Button
+                                                                                    size="compact-xs"
+                                                                                    variant="light"
+                                                                                    color="indigo"
+                                                                                    onClick={() => { setCertModalKey(k); setCertPemInput(''); setCertActivateNow(false); }}
+                                                                                >
+                                                                                    {k.hasCertificate ? 'Cert' : 'Import Cert'}
+                                                                                </Button>
+                                                                            )}
+                                                                            {isAdmin && k.hasCertificate && !isKeyActive && (
+                                                                                <Button
+                                                                                    size="compact-xs"
+                                                                                    variant="filled"
+                                                                                    color="green"
+                                                                                    disabled={!k.tokenActive}
+                                                                                    loading={saving}
+                                                                                    onClick={() => handleActivateKey(k)}
+                                                                                >
+                                                                                    Set Active
+                                                                                </Button>
+                                                                            )}
+                                                                            {isAdmin && isKeyActive && (
+                                                                                <Button
+                                                                                    size="compact-xs"
+                                                                                    variant="light"
+                                                                                    color="orange"
+                                                                                    loading={saving}
+                                                                                    onClick={() => handleDeactivateKey(k)}
+                                                                                >
+                                                                                    Deactivate
+                                                                                </Button>
+                                                                            )}
+                                                                            {isAdmin && !isKeyActive && (
+                                                                                <ActionIcon size="sm" variant="subtle" color="red" onClick={() => handleDeleteKey(k)}>
+                                                                                    <IconTrash size={14} />
+                                                                                </ActionIcon>
+                                                                            )}
+                                                                        </Group>
+                                                                    </Table.Td>
+                                                                </Table.Tr>
+                                                            );
+                                                        })}
+                                                    </Table.Tbody>
+                                                </Table>
+                                            </Table.ScrollContainer>
+                                        )}
+                                    </Paper>
+                                );
+                            })}
+                        </Stack>
                     )}
                 </Paper>
             </Stack>
@@ -1465,37 +1555,6 @@ export const SignerDetailPage = () => {
                             <Button variant="default" onClick={() => setCsrTokenPickerOpen(false)}>Cancel</Button>
                             <Button type="submit" color="cyan" loading={saving} disabled={!csrTargetTokenId} leftSection={<IconFileCertificate size={15} />}>
                                 Generate Key &amp; CSR
-                            </Button>
-                        </Group>
-                    </Stack>
-                </form>
-            </Modal>
-
-            {/* Modal: Attach Existing Key to Signer */}
-            <Modal
-                opened={attachKeyModalOpen}
-                onClose={() => setAttachKeyModalOpen(false)}
-                title={<Group gap="xs"><IconKey size={20} color="#818cf8" /><Text fw={700}>Attach Existing Key to {signer.name}</Text></Group>}
-                size="lg"
-            >
-                <form onSubmit={handleAttachExistingKey}>
-                    <Stack gap="md">
-                        <Alert color="indigo" variant="light">
-                            Select an existing cryptographic key from <Code>ocsp_keys</Code> to add to this Signer. Its HSM Token will also be linked automatically if not already bound.
-                        </Alert>
-                        <Select
-                            label="Available Keys (ocsp_keys)"
-                            placeholder="Choose a key..."
-                            data={availableKeysToAttach}
-                            value={attachKeyId}
-                            onChange={(val) => setAttachKeyId(val || '')}
-                            searchable
-                            required
-                        />
-                        <Group justify="flex-end">
-                            <Button variant="default" onClick={() => setAttachKeyModalOpen(false)}>Cancel</Button>
-                            <Button type="submit" color="indigo" loading={saving} leftSection={<IconLink size={15} />}>
-                                Add Key to Signer
                             </Button>
                         </Group>
                     </Stack>

@@ -178,21 +178,6 @@ public class OcspSignerController {
         }
     }
 
-    @Operation(summary = "Attach an existing persisted key (ocsp_keys) to an OCSP Signer")
-    @PostMapping("/{id}/keys/{keyId}")
-    @PreAuthorize("hasPermission(null, 'SIGNING_CERT_CREATE_CSR')")
-    public ResponseEntity<?> attachKeyToSigner(@PathVariable Long id, @PathVariable Long keyId) {
-        try {
-            return ResponseEntity.ok(signerService.attachKeyToSigner(id, keyId));
-        } catch (IllegalArgumentException e) {
-            HttpStatus status = e.getMessage() != null && (e.getMessage().startsWith("Signer not found") || e.getMessage().startsWith("Key not found"))
-                    ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
-            return ResponseEntity.status(status).body(Map.of("error", e.getMessage()));
-        } catch (IllegalStateException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
     @Operation(summary = "Link an existing HSM Crypto Token to an OCSP Signer")
     @PostMapping("/{id}/tokens/{deviceId}")
     @PreAuthorize("hasPermission(null, 'SIGNING_CERT_CREATE_CSR')")

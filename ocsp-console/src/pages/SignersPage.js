@@ -53,7 +53,6 @@ import {
     IconShieldCheck,
     IconPlayerPlay,
     IconPlayerPause,
-    IconDatabaseImport,
     IconChevronDown,
     IconChevronRight,
     IconHierarchy2,
@@ -77,7 +76,6 @@ import {
     getCryptoDevices,
     activateCryptoDevice,
     deactivateCryptoDevice,
-    syncCryptoDeviceKeys,
     getProviderCapabilities,
     checkSigningAlgorithm,
 } from '../api/client';
@@ -147,18 +145,16 @@ export const SignersPage = () => {
     const [devices, setDevices] = useState([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [syncingDeviceId, setSyncingDeviceId] = useState(null);
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(null);
 
     // Create / Edit Signer Modal
     const [formOpen, setFormOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    const [editingHasKeys, setEditingHasKeys] = useState(false);
     const [code, setCode] = useState('');
     const [name, setName] = useState('');
     const [subjectDn, setSubjectDn] = useState('CN=Incert OCSP Signer,O=Incert,C=LU');
-    const [useExistingKey, setUseExistingKey] = useState(false);
-    const [selectedKeyId, setSelectedKeyId] = useState('');
     const [keyLabel, setKeyLabel] = useState('');
     const [keyAlgorithm, setKeyAlgorithm] = useState('RSA');
     const [keySize, setKeySize] = useState('3072');
@@ -276,13 +272,14 @@ export const SignersPage = () => {
         };
     }, [devices, keys, signers]);
 
-    // Group keys by token deviceId for EJBCA Crypto Token view
+    // Group signer-owned keys by token deviceId for Crypto Token view (unassigned external HSM keys are excluded)
     const keysByTokenDeviceId = useMemo(() => {
         const map = new Map();
         for (const d of devices) {
             map.set(d.deviceId, []);
         }
         for (const k of keys) {
+            if (!k.boundSignerId) continue;
             const devCode = k.tokenDeviceCode || '__unassigned__';
             if (!map.has(devCode)) map.set(devCode, []);
             map.get(devCode).push(k);
@@ -290,26 +287,16 @@ export const SignersPage = () => {
         return map;
     }, [devices, keys]);
 
-    const openCreate = (presetTokenDeviceId = null, presetKey = null) => {
+    const openCreate = (presetTokenDeviceId = null) => {
         setEditingId(null);
+        setEditingHasKeys(false);
         setCode(generateUuid());
         setName('');
         setSubjectDn('CN=Incert OCSP Signer,O=Incert,C=LU');
-        if (presetKey) {
-            setUseExistingKey(true);
-            setSelectedKeyId(String(presetKey.id));
-            setKeyLabel(presetKey.keyLabel);
-            setKeyAlgorithm(presetKey.keyAlgorithm || 'RSA');
-            setKeySize(String(presetKey.keySize || 3072));
-            setSignatureAlgorithm(presetKey.keyAlgorithm === 'EC' ? 'SHA256withECDSA' : 'SHA256withRSA');
-        } else {
-            setUseExistingKey(false);
-            setSelectedKeyId('');
-            setKeyLabel(generateUuid());
-            setKeyAlgorithm('RSA');
-            setKeySize('3072');
-            setSignatureAlgorithm('SHA256withRSA');
-        }
+        setKeyLabel(generateUuid());
+        setKeyAlgorithm('RSA');
+        setKeySize('3072');
+        setSignatureAlgorithm('SHA256withRSA');
         setPrehashInJvm(false);
         if (presetTokenDeviceId) {
             setTokenIds([presetTokenDeviceId]);
@@ -322,13 +309,11 @@ export const SignersPage = () => {
     };
 
     const openEdit = (s) => {
-        const primaryKey = (s.keys || []).find((k) => k.active || k.status === 'ACTIVE') || (s.keys || [])[0] || null;
         setEditingId(s.id);
+        setEditingHasKeys((s.keys || []).length > 0);
         setCode(s.code);
         setName(s.name);
         setSubjectDn(s.subjectDn);
-        setUseExistingKey(Boolean(primaryKey));
-        setSelectedKeyId(primaryKey ? String(primaryKey.id) : '');
         setKeyLabel(s.keyLabel);
         setKeyAlgorithm(s.keyAlgorithm || 'RSA');
         setKeySize(String(s.keySize || 3072));
@@ -345,10 +330,6 @@ export const SignersPage = () => {
             setError('Select at least one HSM Token for this signer');
             return;
         }
-        if (useExistingKey && !selectedKeyId) {
-            setError('Select an existing cryptographic key from ocsp_keys');
-            return;
-        }
         try {
             setSaving(true);
             setError(null);
@@ -356,8 +337,8 @@ export const SignersPage = () => {
                 code: code.trim(),
                 name: name.trim(),
                 subjectDn: subjectDn.trim(),
-                keyId: useExistingKey && selectedKeyId ? Number(selectedKeyId) : null,
-                keyLabel: useExistingKey ? null : keyLabel.trim(),
+                keyId: null,
+                keyLabel: keyLabel.trim(),
                 keyAlgorithm,
                 keySize: Number(keySize),
                 signatureAlgorithm,
@@ -656,28 +637,9 @@ export const SignersPage = () => {
         }
     };
 
-    const handleSyncTokenKeys = async (deviceId) => {
-        try {
-            setSyncingDeviceId(deviceId);
-            setError(null);
-            const synced = await syncCryptoDeviceKeys(deviceId);
-            setSuccess(`Synchronized ${synced.length} key(s) from unlocked HSM Token '${deviceId}' into ocsp_keys.`);
-            await fetchAll();
-        } catch (err) {
-            setError(err?.response?.data?.error || err?.message || 'Failed to sync keys from HSM Token');
-        } finally {
-            setSyncingDeviceId(null);
-        }
-    };
-
     const tokenOptions = devices.map((d) => ({
         value: d.deviceId,
         label: `${d.deviceId} (${d.providerCode} · ${d.tokenLabel || 'slot ' + d.slotId} · ${d.activationState})`,
-    }));
-
-    const existingKeyOptions = keys.map((k) => ({
-        value: String(k.id),
-        label: `${k.keyLabel} (${k.keyAlgorithm} ${k.keySize} · ${k.tokenDeviceCode || 'HSM'} · ${k.status})`,
     }));
 
     const keyCapList = capabilities?.keyAlgorithms || [];
@@ -879,7 +841,7 @@ export const SignersPage = () => {
                             OCSP Signers (Key Bindings) ({signers.length})
                         </Tabs.Tab>
                         <Tabs.Tab value="tokens" leftSection={<IconCpu size={16} />}>
-                            Crypto Tokens &amp; Available Keys ({devices.length} tokens · {keys.length} keys)
+                            Crypto Tokens &amp; Signer Keys ({devices.length} tokens · {keys.length} signer keys)
                         </Tabs.Tab>
                     </Tabs.List>
 
@@ -1105,7 +1067,7 @@ export const SignersPage = () => {
                                                                             <Group gap="xs">
                                                                                 <IconKey size={15} color="#818cf8" />
                                                                                 <Text size="xs" fw={700} tt="uppercase" c="indigo.3">
-                                                                                    Keys Owned by Signer &apos;{s.name}&apos; ({signerKeys.length}) — Only 1 Key Active at a Time
+                                                                                    Keys Owned by Signer &apos;{s.name}&apos; ({signerKeys.length}) — Grouped by Token · Exclusive Signer Isolation
                                                                                 </Text>
                                                                             </Group>
                                                                             {canOperate && (
@@ -1300,30 +1262,16 @@ export const SignersPage = () => {
 
                                                     <Group gap="xs">
                                                         {isAdmin && tokenActive && (
-                                                            <>
-                                                                <Tooltip label="Explicitly scan this unlocked HSM token for pre-existing keys and save them into ocsp_keys">
-                                                                    <Button
-                                                                        size="compact-xs"
-                                                                        variant="light"
-                                                                        color="cyan"
-                                                                        leftSection={<IconDatabaseImport size={13} />}
-                                                                        loading={syncingDeviceId === d.deviceId}
-                                                                        onClick={() => handleSyncTokenKeys(d.deviceId)}
-                                                                    >
-                                                                        Sync Keys from HSM
-                                                                    </Button>
-                                                                </Tooltip>
-                                                                <Button
-                                                                    size="compact-xs"
-                                                                    variant="light"
-                                                                    color="orange"
-                                                                    leftSection={<IconLock size={13} />}
-                                                                    loading={saving}
-                                                                    onClick={() => handleDeactivateToken(d.deviceId)}
-                                                                >
-                                                                    Deactivate Token
-                                                                </Button>
-                                                            </>
+                                                            <Button
+                                                                size="compact-xs"
+                                                                variant="light"
+                                                                color="orange"
+                                                                leftSection={<IconLock size={13} />}
+                                                                loading={saving}
+                                                                onClick={() => handleDeactivateToken(d.deviceId)}
+                                                            >
+                                                                Deactivate Token
+                                                            </Button>
                                                         )}
                                                         {isAdmin && !tokenActive && (
                                                             <Button
@@ -1350,10 +1298,10 @@ export const SignersPage = () => {
                                                     <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.2)' }}>
                                                         <Group justify="space-between">
                                                             <Text size="xs" c="dimmed">
-                                                                No keys registered in <Code>ocsp_keys</Code> for this token yet. Generate a CSR on a Signer or click <b>Sync Keys from HSM</b> when unlocked.
+                                                                No signer-owned keys generated in this token yet. External HSM keys are isolated and hidden from OCSP Signers.
                                                             </Text>
                                                             {canOperate && (
-                                                                <Button size="compact-xs" variant="subtle" color="indigo" onClick={() => openCreate(d.deviceId, null)}>
+                                                                <Button size="compact-xs" variant="subtle" color="indigo" onClick={() => openCreate(d.deviceId)}>
                                                                     + New Signer on Token
                                                                 </Button>
                                                             )}
@@ -1446,16 +1394,6 @@ export const SignersPage = () => {
                                                                                             </Button>
                                                                                         </Tooltip>
                                                                                     )}
-                                                                                    {canOperate && !k.boundSignerId && (
-                                                                                        <Button
-                                                                                            size="compact-xs"
-                                                                                            variant="light"
-                                                                                            color="indigo"
-                                                                                            onClick={() => openCreate(d.deviceId, k)}
-                                                                                        >
-                                                                                            Bind to Signer
-                                                                                        </Button>
-                                                                                    )}
                                                                                 </Group>
                                                                             </Table.Td>
                                                                         </Table.Tr>
@@ -1479,7 +1417,7 @@ export const SignersPage = () => {
             <Modal
                 opened={formOpen}
                 onClose={() => setFormOpen(false)}
-                title={<Group gap="xs"><IconKey size={20} color="#818cf8" /><Text fw={700}>{editingId != null ? 'Edit OCSP Signer' : 'New OCSP Signer (Key Binding)'}</Text></Group>}
+                title={<Group gap="xs"><IconKey size={20} color="#818cf8" /><Text fw={700}>{editingId != null ? 'Edit OCSP Signer' : 'New OCSP Signer (Isolated Keys)'}</Text></Group>}
                 size="lg"
             >
                 <form onSubmit={handleSaveSigner}>
@@ -1503,8 +1441,8 @@ export const SignersPage = () => {
                         </SimpleGrid>
 
                         <MultiSelect
-                            label="Bound Crypto Token(s) (1st = PRIMARY, others = FAILOVER)"
-                            description="Attach one or more HSM Tokens. Only one key/signer can be active per token."
+                            label="Bound Crypto Token(s) (Ordered: 1st = PRIMARY, 2nd+ = FAILOVER)"
+                            description="Attach one or more HSM Tokens. Each Signer exclusively creates and owns its own isolated keys."
                             placeholder="Select Crypto Token(s)"
                             data={tokenOptions}
                             value={tokenIds}
@@ -1513,71 +1451,31 @@ export const SignersPage = () => {
                             required
                         />
 
-                        {keys.length > 0 && (
-                            <Switch
-                                label="Bind an existing key from ocsp_keys"
-                                checked={useExistingKey}
-                                onChange={(e) => {
-                                    const checked = e.currentTarget.checked;
-                                    setUseExistingKey(checked);
-                                    if (checked && keys.length > 0) {
-                                        const first = keys[0];
-                                        setSelectedKeyId(String(first.id));
-                                        setKeyAlgorithm(first.keyAlgorithm);
-                                        setKeySize(String(first.keySize));
-                                        setSignatureAlgorithm(first.keyAlgorithm === 'EC' ? 'SHA256withECDSA' : 'SHA256withRSA');
-                                    }
-                                }}
+                        <SimpleGrid cols={2}>
+                            <TextInput
+                                label="Initial HSM Key Label (UUID)"
+                                description="Created exclusively for this Signer when generating CSR (pre-existing keys cannot be attached)"
+                                value={keyLabel}
+                                disabled={editingHasKeys}
+                                onChange={(e) => setKeyLabel(e.currentTarget.value)}
+                                rightSection={!editingHasKeys && (
+                                    <Tooltip label="Generate new UUID">
+                                        <ActionIcon variant="subtle" size="sm" onClick={() => setKeyLabel(generateUuid())}>
+                                            <IconRefresh size={14} />
+                                        </ActionIcon>
+                                    </Tooltip>
+                                )}
+                                required
                             />
-                        )}
-
-                        {useExistingKey ? (
-                            <SimpleGrid cols={2}>
-                                <Select
-                                    label="Persisted Key (ocsp_keys)"
-                                    description="Loaded from MariaDB (zero HSM calls)"
-                                    data={existingKeyOptions}
-                                    value={selectedKeyId}
-                                    onChange={(val) => {
-                                        setSelectedKeyId(val || '');
-                                        const k = keys.find((item) => String(item.id) === String(val));
-                                        if (k) {
-                                            setKeyAlgorithm(k.keyAlgorithm);
-                                            setKeySize(String(k.keySize));
-                                            setSignatureAlgorithm(k.keyAlgorithm === 'EC' ? 'SHA256withECDSA' : 'SHA256withRSA');
-                                        }
-                                    }}
-                                    searchable
-                                    required
-                                />
-                                <TextInput label="Subject Distinguished Name (DN)" placeholder="CN=Incert OCSP Signer,O=Incert,C=LU" value={subjectDn} onChange={(e) => setSubjectDn(e.currentTarget.value)} required />
-                            </SimpleGrid>
-                        ) : (
-                            <SimpleGrid cols={2}>
-                                <TextInput
-                                    label="HSM Private Key Label (UUID)"
-                                    description="Generated on token & persisted to ocsp_keys on CSR creation"
-                                    value={keyLabel}
-                                    onChange={(e) => setKeyLabel(e.currentTarget.value)}
-                                    rightSection={editingId == null && (
-                                        <Tooltip label="Generate new UUID">
-                                            <ActionIcon variant="subtle" size="sm" onClick={() => setKeyLabel(generateUuid())}>
-                                                <IconRefresh size={14} />
-                                            </ActionIcon>
-                                        </Tooltip>
-                                    )}
-                                    required
-                                />
-                                <TextInput label="Subject Distinguished Name (DN)" placeholder="CN=Incert OCSP Signer,O=Incert,C=LU" value={subjectDn} onChange={(e) => setSubjectDn(e.currentTarget.value)} required />
-                            </SimpleGrid>
-                        )}
+                            <TextInput label="Subject Distinguished Name (DN)" placeholder="CN=Incert OCSP Signer,O=Incert,C=LU" value={subjectDn} onChange={(e) => setSubjectDn(e.currentTarget.value)} required />
+                        </SimpleGrid>
 
                         <SimpleGrid cols={3}>
                             <Select
                                 label="Key Algorithm"
                                 data={keyAlgOptions}
                                 value={keyAlgorithm}
-                                disabled={useExistingKey}
+                                disabled={editingHasKeys}
                                 onChange={(val) => {
                                     const nextAlg = val || 'RSA';
                                     setKeyAlgorithm(nextAlg);
@@ -1590,7 +1488,7 @@ export const SignersPage = () => {
                                 label="Key Size / Curve"
                                 data={keySizeOptions}
                                 value={keySize}
-                                disabled={useExistingKey}
+                                disabled={editingHasKeys}
                                 onChange={(val) => setKeySize(val || '3072')}
                                 required
                             />

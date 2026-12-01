@@ -75,25 +75,13 @@ public class OcspSignerManagementService {
     @Transactional(readOnly = true)
     public List<OcspKeyDto> listKeys() {
         Map<String, ProviderDeviceInfo> liveDevices = mapLiveDevices();
-        List<OcspSignerEntity> allSigners = signerRepository.findAllByOrderByIdAsc();
-        Map<Long, OcspSignerEntity> signerByKeyId = new java.util.HashMap<>();
-        Map<String, OcspSignerEntity> signerByKeyLabel = new java.util.HashMap<>();
-        for (OcspSignerEntity s : allSigners) {
-            if (s.getKey() != null && s.getKey().getId() != null) {
-                signerByKeyId.merge(s.getKey().getId(), s, (a, b) -> b.isActive() ? b : a);
-            }
-            if (s.getKeyLabel() != null && !s.getKeyLabel().isBlank()) {
-                signerByKeyLabel.merge(s.getKeyLabel(), s, (a, b) -> b.isActive() ? b : a);
-            }
-        }
         return keyRepository.findAllByOrderByIdDesc().stream()
-                .map(k -> {
-                    OcspSignerEntity bound = signerByKeyId.get(k.getId());
-                    if (bound == null && k.getKeyLabel() != null) {
-                        bound = signerByKeyLabel.get(k.getKeyLabel());
-                    }
-                    return toKeyDto(k, liveDevices, bound);
-                })
+                .filter(k -> k.getSigner() != null)
+                .map(k -> toKeyDto(k, liveDevices, k.getSigner()))
+                .sorted(java.util.Comparator
+                        .comparing((OcspKeyDto k) -> k.tokenDeviceCode() != null ? k.tokenDeviceCode() : "")
+                        .thenComparingInt(k -> keyStatusRank(k.status()))
+                        .thenComparingLong(k -> k.id() != null ? k.id() : Long.MAX_VALUE))
                 .toList();
     }
 
@@ -105,6 +93,10 @@ public class OcspSignerManagementService {
 
     @Transactional
     public SignerDto createSigner(SignerRequest request) {
+        if (request.keyId() != null) {
+            throw new IllegalArgumentException(
+                    "Attaching an existing key is not permitted: each OCSP Signer creates and owns its own isolated HSM keys via CSR generation.");
+        }
         String cleanCode = resolveOrGenerateUuid(request.code());
         if (signerRepository.existsByCode(cleanCode)) {
             throw new IllegalArgumentException("Signer with code '" + cleanCode + "' already exists");
@@ -112,29 +104,16 @@ public class OcspSignerManagementService {
 
         List<CryptoDeviceEntity> orderedTokens = resolveTokenDevices(request.tokenDeviceIds());
 
-        OcspKeyEntity linkedKey = null;
-        String cleanKeyLabel;
-        String keyAlg;
-        int keySize;
-
-        if (request.keyId() != null) {
-            linkedKey = keyRepository.findById(request.keyId())
-                    .orElseThrow(() -> new IllegalArgumentException("Key not found: " + request.keyId()));
-            cleanKeyLabel = linkedKey.getKeyLabel();
-            keyAlg = linkedKey.getKeyAlgorithm();
-            keySize = linkedKey.getKeySize();
-        } else {
-            cleanKeyLabel = resolveOrGenerateUuid(request.keyLabel());
-            linkedKey = keyRepository.findByKeyLabel(cleanKeyLabel).orElse(null);
-            if (linkedKey != null) {
-                keyAlg = linkedKey.getKeyAlgorithm();
-                keySize = linkedKey.getKeySize();
-            } else {
-                keyAlg = normalizeKeyAlg(request.keyAlgorithm() != null ? request.keyAlgorithm() : "RSA");
-                keySize = resolveKeySize(keyAlg, request.keySize());
+        String cleanKeyLabel = resolveOrGenerateUuid(request.keyLabel());
+        if (keyRepository.existsByKeyLabel(cleanKeyLabel)) {
+            if (request.keyLabel() != null && !request.keyLabel().isBlank()) {
+                throw new IllegalArgumentException(
+                        "Key label '" + cleanKeyLabel + "' already exists. Two signers cannot share the same key.");
             }
+            cleanKeyLabel = UUID.randomUUID().toString();
         }
-
+        String keyAlg = normalizeKeyAlg(request.keyAlgorithm() != null ? request.keyAlgorithm() : "RSA");
+        int keySize = resolveKeySize(keyAlg, request.keySize());
         String sigAlg = validateSignatureAlgForKeyType(request.signatureAlgorithm(), keyAlg);
 
         OcspSignerEntity signer = OcspSignerEntity.builder()
@@ -142,7 +121,7 @@ public class OcspSignerManagementService {
                 .name(requireClean(request.name(), "name"))
                 .status("DRAFT")
                 .subjectDn(requireClean(request.subjectDn(), "subjectDn"))
-                .key(linkedKey)
+                .key(null)
                 .keyLabel(cleanKeyLabel)
                 .keyAlgorithm(keyAlg)
                 .keySize(keySize)
@@ -153,9 +132,8 @@ public class OcspSignerManagementService {
 
         bindTokens(signer, orderedTokens);
         OcspSignerEntity saved = signerRepository.save(signer);
-        log.info("Created OCSP Signer '{}' (id={}, keyId={}, keyLabel='{}', key={} {}, sigAlg={}, tokens={})",
+        log.info("Created OCSP Signer '{}' (id={}, keyLabel='{}', key={} {}, sigAlg={}, tokens={})",
                 saved.getCode(), saved.getId(),
-                saved.getKey() != null ? saved.getKey().getId() : null,
                 saved.getKeyLabel(), saved.getKeyAlgorithm(),
                 saved.getKeySize(), saved.getSignatureAlgorithm(),
                 orderedTokens.stream().map(CryptoDeviceEntity::getDeviceId).toList());
@@ -177,31 +155,27 @@ public class OcspSignerManagementService {
         List<CryptoDeviceEntity> orderedTokens = resolveTokenDevices(request.tokenDeviceIds());
 
         OcspKeyEntity linkedKey = signer.getKey();
-        String cleanKeyLabel;
-        String keyAlg;
-        int keySize;
-
         if (request.keyId() != null) {
-            linkedKey = keyRepository.findById(request.keyId())
+            OcspKeyEntity candidate = keyRepository.findById(request.keyId())
                     .orElseThrow(() -> new IllegalArgumentException("Key not found: " + request.keyId()));
-            cleanKeyLabel = linkedKey.getKeyLabel();
-            keyAlg = linkedKey.getKeyAlgorithm();
-            keySize = linkedKey.getKeySize();
-        } else {
-            cleanKeyLabel = (request.keyLabel() != null && !request.keyLabel().isBlank())
-                    ? request.keyLabel().trim()
-                    : signer.getKeyLabel();
-            if (linkedKey != null && !linkedKey.getKeyLabel().equals(cleanKeyLabel)) {
-                linkedKey = keyRepository.findByKeyLabel(cleanKeyLabel).orElse(null);
+            if (candidate.getSigner() == null || !candidate.getSigner().getId().equals(id)) {
+                throw new IllegalArgumentException(
+                        "Cannot attach existing key #" + request.keyId() + ": keys cannot be shared or attached from outside this signer.");
             }
-            if (linkedKey != null) {
-                keyAlg = linkedKey.getKeyAlgorithm();
-                keySize = linkedKey.getKeySize();
-            } else {
-                keyAlg = normalizeKeyAlg(request.keyAlgorithm() != null ? request.keyAlgorithm() : signer.getKeyAlgorithm());
-                keySize = resolveKeySize(keyAlg, request.keySize() != null ? request.keySize() : signer.getKeySize());
-            }
+            linkedKey = candidate;
         }
+
+        String cleanKeyLabel = linkedKey != null
+                ? linkedKey.getKeyLabel()
+                : ((request.keyLabel() != null && !request.keyLabel().isBlank())
+                        ? request.keyLabel().trim()
+                        : signer.getKeyLabel());
+        String keyAlg = linkedKey != null
+                ? linkedKey.getKeyAlgorithm()
+                : normalizeKeyAlg(request.keyAlgorithm() != null ? request.keyAlgorithm() : signer.getKeyAlgorithm());
+        int keySize = linkedKey != null
+                ? linkedKey.getKeySize()
+                : resolveKeySize(keyAlg, request.keySize() != null ? request.keySize() : signer.getKeySize());
 
         String sigAlg = validateSignatureAlgForKeyType(request.signatureAlgorithm(), keyAlg);
 
@@ -266,21 +240,20 @@ public class OcspSignerManagementService {
                 : ocspSigner.getDefaultProviderId();
 
         boolean alreadyHasCsr = signer.getCsrPem() != null && !signer.getCsrPem().isBlank();
-        OcspKeyEntity existingKey = signer.getKey() != null
+        OcspKeyEntity existingOwnedKey = (signer.getKey() != null
+                && signer.getKey().getSigner() != null
+                && signer.getKey().getSigner().getId().equals(signer.getId()))
                 ? signer.getKey()
-                : keyRepository.findByKeyLabel(signer.getKeyLabel()).orElse(null);
+                : null;
 
-        // Reuse ONLY when explicitly requested (reuseExistingKey=true) OR on the very first CSR generation
-        // of a DRAFT signer that was explicitly bound to an existing OcspKeyEntity (signer.getKey() != null).
-        // Re-generating CSR ALWAYS defaults to reuse=false and generates a brand-new UUID keypair on the token.
-        boolean reuse = (request != null && request.reuseExistingKey() != null)
-                ? request.reuseExistingKey()
-                : (!alreadyHasCsr && signer.getKey() != null);
+        // Reuse ONLY when explicitly requested (reuseExistingKey=true) for a key ALREADY created & owned by THIS signer.
+        // Pre-existing or unassigned HSM keys are never attached or reused across signers.
+        boolean reuse = request != null && Boolean.TRUE.equals(request.reuseExistingKey()) && existingOwnedKey != null;
 
         String targetKeyLabel;
         if (reuse) {
-            targetKeyLabel = existingKey != null ? existingKey.getKeyLabel() : signer.getKeyLabel();
-        } else if (alreadyHasCsr || existingKey != null) {
+            targetKeyLabel = existingOwnedKey.getKeyLabel();
+        } else if (alreadyHasCsr || existingOwnedKey != null || keyRepository.existsByKeyLabel(signer.getKeyLabel())) {
             targetKeyLabel = UUID.randomUUID().toString();
         } else {
             targetKeyLabel = signer.getKeyLabel();
@@ -289,13 +262,13 @@ public class OcspSignerManagementService {
         String subjectDn = (request != null && request.subjectDn() != null && !request.subjectDn().isBlank())
                 ? request.subjectDn().trim()
                 : signer.getSubjectDn();
-        String keyAlg = (reuse && existingKey != null)
-                ? existingKey.getKeyAlgorithm()
+        String keyAlg = (reuse && existingOwnedKey != null)
+                ? existingOwnedKey.getKeyAlgorithm()
                 : ((request != null && request.keyAlgorithm() != null && !request.keyAlgorithm().isBlank())
                         ? normalizeKeyAlg(request.keyAlgorithm())
                         : signer.getKeyAlgorithm());
-        int keySize = (reuse && existingKey != null)
-                ? existingKey.getKeySize()
+        int keySize = (reuse && existingOwnedKey != null)
+                ? existingOwnedKey.getKeySize()
                 : ((request != null && request.keySize() != null)
                         ? resolveKeySize(keyAlg, request.keySize())
                         : signer.getKeySize());
@@ -314,7 +287,7 @@ public class OcspSignerManagementService {
         ));
 
         Instant now = Instant.now();
-        OcspKeyEntity persistedKey = reuse ? existingKey : null;
+        OcspKeyEntity persistedKey = reuse ? existingOwnedKey : null;
         if (persistedKey == null) {
             SubjectPublicKeyInfo spki = SigningCertificateService.extractPublicKeyFromCsrPem(csrRes.csrPem());
             if (spki != null) {
@@ -521,10 +494,9 @@ public class OcspSignerManagementService {
         OcspSignerEntity signer = requireSigner(signerId);
         OcspKeyEntity key = keyRepository.findById(keyId)
                 .orElseThrow(() -> new IllegalArgumentException("Key not found: " + keyId));
-        if (key.getSigner() != null && !key.getSigner().getId().equals(signerId)) {
-            throw new IllegalArgumentException("Key #" + keyId + " belongs to a different signer");
+        if (key.getSigner() == null || !key.getSigner().getId().equals(signerId)) {
+            throw new IllegalArgumentException("Key #" + keyId + " does not belong to signer " + signerId);
         }
-        key.setSigner(signer);
 
         Map<String, ProviderDeviceInfo> liveDevices = mapLiveDevices();
         String tokenDeviceId = key.getTokenDevice() != null
@@ -607,7 +579,7 @@ public class OcspSignerManagementService {
         OcspSignerEntity signer = requireSigner(signerId);
         OcspKeyEntity key = keyRepository.findById(keyId)
                 .orElseThrow(() -> new IllegalArgumentException("Key not found: " + keyId));
-        if (key.getSigner() != null && !key.getSigner().getId().equals(signerId)) {
+        if (key.getSigner() == null || !key.getSigner().getId().equals(signerId)) {
             throw new IllegalArgumentException("Key #" + keyId + " does not belong to signer " + signerId);
         }
         if (key.getSigningCertificateId() == null || key.getCertificatePem() == null || key.getCertificatePem().isBlank()) {
@@ -698,7 +670,7 @@ public class OcspSignerManagementService {
         OcspSignerEntity signer = requireSigner(signerId);
         OcspKeyEntity key = keyRepository.findById(keyId)
                 .orElseThrow(() -> new IllegalArgumentException("Key not found: " + keyId));
-        if (key.getSigner() != null && !key.getSigner().getId().equals(signerId)) {
+        if (key.getSigner() == null || !key.getSigner().getId().equals(signerId)) {
             throw new IllegalArgumentException("Key #" + keyId + " does not belong to signer " + signerId);
         }
 
@@ -742,50 +714,6 @@ public class OcspSignerManagementService {
         signingCertificateService.reloadFromDatabase();
         log.info("Deactivated Key #{} ('{}') on Signer '{}' (id={}, remainingActiveKeys={})",
                 key.getId(), key.getKeyLabel(), saved.getCode(), saved.getId(), remainingActive.size());
-        return toDto(saved, mapLiveDevices());
-    }
-
-    /**
-     * Attaches an existing persisted key ({@code ocsp_keys}) to this Signer.
-     * Automatically links the key's HSM Token to the Signer if not already bound.
-     */
-    @Transactional
-    public SignerDto attachKeyToSigner(Long signerId, Long keyId) {
-        OcspSignerEntity signer = requireSigner(signerId);
-        OcspKeyEntity key = keyRepository.findById(keyId)
-                .orElseThrow(() -> new IllegalArgumentException("Key not found: " + keyId));
-        if (key.getSigner() != null && !key.getSigner().getId().equals(signerId) && key.isActive()) {
-            throw new IllegalStateException("Key #" + keyId + " ('" + key.getKeyLabel()
-                    + "') is currently ACTIVE on signer '" + key.getSigner().getCode()
-                    + "'. Deactivate it there first.");
-        }
-        key.setSigner(signer);
-        key.setActive(false);
-        keyRepository.save(key);
-
-        if (key.getTokenDevice() != null) {
-            boolean alreadyBound = signer.getTokens().stream()
-                    .anyMatch(t -> t.getTokenDevice() != null
-                            && t.getTokenDevice().getId().equals(key.getTokenDevice().getId()));
-            if (!alreadyBound) {
-                int nextOrder = signer.getTokens().size();
-                signer.getTokens().add(OcspSignerTokenEntity.builder()
-                        .signer(signer)
-                        .tokenDevice(key.getTokenDevice())
-                        .priorityOrder(nextOrder)
-                        .role(nextOrder == 0 ? "PRIMARY" : "FAILOVER")
-                        .build());
-            }
-        }
-        if (signer.getKey() == null) {
-            signer.setKey(key);
-            signer.setKeyLabel(key.getKeyLabel());
-            signer.setKeyAlgorithm(key.getKeyAlgorithm());
-            signer.setKeySize(key.getKeySize());
-        }
-        OcspSignerEntity saved = signerRepository.save(signer);
-        log.info("Attached existing Key #{} ('{}') to Signer '{}' (id={})",
-                key.getId(), key.getKeyLabel(), saved.getCode(), saved.getId());
         return toDto(saved, mapLiveDevices());
     }
 
@@ -859,7 +787,7 @@ public class OcspSignerManagementService {
         OcspSignerEntity signer = requireSigner(signerId);
         OcspKeyEntity key = keyRepository.findById(keyId)
                 .orElseThrow(() -> new IllegalArgumentException("Key not found: " + keyId));
-        if (key.getSigner() != null && !key.getSigner().getId().equals(signerId)) {
+        if (key.getSigner() == null || !key.getSigner().getId().equals(signerId)) {
             throw new IllegalArgumentException("Key #" + keyId + " does not belong to signer " + signerId);
         }
         List<OcspKeyEntity> owned = keyRepository.findAllBySigner_IdOrderByIdDesc(signerId);
@@ -1139,14 +1067,17 @@ public class OcspSignerManagementService {
             for (OcspKeyEntity k : ownedKeys) {
                 keyDtos.add(toKeyDto(k, liveDevices, entity, anyOwnedExplicitlyActive));
             }
-        } else if (keyEntity != null) {
+        } else if (keyEntity != null && keyEntity.getSigner() != null
+                && entity.getId() != null && entity.getId().equals(keyEntity.getSigner().getId())) {
             keyDtos.add(toKeyDto(keyEntity, liveDevices, entity, keyEntity.isActive()));
         }
 
         List<SignerDto.SignerTokenDto> tokenDtos = new ArrayList<>();
         boolean anyTokenActive = false;
         if (entity.getTokens() != null) {
-            for (OcspSignerTokenEntity t : entity.getTokens()) {
+            List<OcspSignerTokenEntity> sortedBindings = new ArrayList<>(entity.getTokens());
+            sortedBindings.sort(java.util.Comparator.comparingInt(OcspSignerTokenEntity::getPriorityOrder));
+            for (OcspSignerTokenEntity t : sortedBindings) {
                 CryptoDeviceEntity dev = t.getTokenDevice();
                 CryptoProviderEntity prov = dev.getProvider();
                 ProviderDeviceInfo live = liveDevices.get(dev.getDeviceId());
@@ -1156,11 +1087,7 @@ public class OcspSignerManagementService {
                     anyTokenActive = true;
                 }
                 boolean keyRegistered = keyDtos.stream()
-                        .anyMatch(k -> dev.getDeviceId().equals(k.tokenDeviceCode()))
-                        || (keyEntity != null
-                                && (keyEntity.getTokenDevice() == null
-                                        || keyEntity.getTokenDevice().getId() == null
-                                        || keyEntity.getTokenDevice().getId().equals(dev.getId())));
+                        .anyMatch(k -> dev.getDeviceId().equals(k.tokenDeviceCode()));
                 Long resolvedSlotId = dev.getSlotId() != null
                         ? dev.getSlotId()
                         : (live != null && healthy ? live.slotId() : null);
@@ -1188,6 +1115,17 @@ public class OcspSignerManagementService {
                 ));
             }
         }
+
+        // Deterministically sort keys grouped by bound Token priorityOrder, then by lifecycle status, then by id ASC
+        Map<String, Integer> tokenPriorityByCode = new java.util.HashMap<>();
+        for (SignerDto.SignerTokenDto td : tokenDtos) {
+            tokenPriorityByCode.put(td.deviceId(), td.priorityOrder());
+        }
+        keyDtos.sort(java.util.Comparator
+                .comparingInt((OcspKeyDto k) -> tokenPriorityByCode.getOrDefault(
+                        k.tokenDeviceCode() != null ? k.tokenDeviceCode() : "", Integer.MAX_VALUE))
+                .thenComparingInt(k -> keyStatusRank(k.status()))
+                .thenComparingLong(k -> k.id() != null ? k.id() : Long.MAX_VALUE));
 
         SignerDto.SignerCertificateDto certDto = buildCertDto(entity);
         boolean hasCsr = (entity.getCsrPem() != null && !entity.getCsrPem().isBlank())
@@ -1407,6 +1345,19 @@ public class OcspSignerManagementService {
             return UUID.randomUUID().toString();
         }
         return raw.trim();
+    }
+
+    private static int keyStatusRank(String status) {
+        if (status == null) return 99;
+        return switch (status) {
+            case "ACTIVE" -> 0;
+            case "READY" -> 1;
+            case "CSR_PENDING" -> 2;
+            case "INACTIVE" -> 3;
+            case "EXPIRED" -> 4;
+            case "UNAVAILABLE" -> 5;
+            default -> 6;
+        };
     }
 
     private static String requireClean(String value, String field) {
