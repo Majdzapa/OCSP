@@ -33,6 +33,7 @@ public final class CaSignerMatcher {
             T target,
             X509CertificateHolder[] chain,
             String algorithm,
+            Instant notBefore,
             Instant notAfter,
             byte[] issuerEncoded,
             byte[] authorityKeyId,
@@ -42,6 +43,22 @@ public final class CaSignerMatcher {
             boolean isCa,
             boolean preferred
     ) {
+        public MatchedSigner(
+                T target,
+                X509CertificateHolder[] chain,
+                String algorithm,
+                Instant notAfter,
+                byte[] issuerEncoded,
+                byte[] authorityKeyId,
+                byte[] subjectEncoded,
+                byte[] subjectPublicKeyBits,
+                boolean hasOcspSigningEku,
+                boolean isCa,
+                boolean preferred) {
+            this(target, chain, algorithm, null, notAfter, issuerEncoded, authorityKeyId,
+                    subjectEncoded, subjectPublicKeyBits, hasOcspSigningEku, isCa, preferred);
+        }
+
         public static <T> MatchedSigner<T> of(
                 T target,
                 X509CertificateHolder holder,
@@ -58,7 +75,8 @@ public final class CaSignerMatcher {
                     target,
                     new X509CertificateHolder[]{holder},
                     alg,
-                    holder.getNotAfter().toInstant(),
+                    holder.getNotBefore() != null ? holder.getNotBefore().toInstant() : null,
+                    holder.getNotAfter() != null ? holder.getNotAfter().toInstant() : null,
                     holder.getIssuer().getEncoded(),
                     extractAuthorityKeyId(holder),
                     holder.getSubject().getEncoded(),
@@ -89,7 +107,8 @@ public final class CaSignerMatcher {
         int bestScore = -1;
 
         for (MatchedSigner<T> entry : candidates) {
-            if (now.isAfter(entry.notAfter())) {
+            if ((entry.notBefore() != null && now.isBefore(entry.notBefore()))
+                    || (entry.notAfter() != null && now.isAfter(entry.notAfter()))) {
                 continue;
             }
             int score = -1;

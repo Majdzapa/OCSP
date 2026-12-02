@@ -16,6 +16,7 @@ import io.micrometer.core.instrument.Timer;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ocsp.OCSPObjectIdentifiers;
 import org.bouncycastle.asn1.x509.Extension;
@@ -225,6 +226,9 @@ public class OcspResponderService {
             throw new MalformedRequestException("Too many CertIDs: " + requests.length);
         }
 
+        // RFC 6960 §4.1.2 / X.509: reject unrecognized critical extensions at both request and singleRequest level.
+        validateCriticalExtensions(ocspReq, requests);
+
         Extension nonce = ocspReq.getExtension(OCSPObjectIdentifiers.id_pkix_ocsp_nonce);
         validateNonce(nonce);
 
@@ -282,10 +286,13 @@ public class OcspResponderService {
         RevocationStatus status = statusOpt.get();
         if (status.getStatus() == CertificateStatus.REVOKED) {
             RevocationReason reason = status.revocationReasonEnum();
+            Date revocationDate = Date.from(status.getRevocationTime() != null ? status.getRevocationTime() : now);
             meterRegistry.counter("ocsp.response.status", "status", "revoked").increment();
-            return new RevokedStatus(
-                Date.from(status.getRevocationTime() != null ? status.getRevocationTime() : now),
-                (reason != null ? reason : RevocationReason.UNSPECIFIED).getCode());
+            // RFC 5280 §5.3.1: omit CRLReason when unspecified or absent rather than encoding unspecified(0).
+            if (reason == null || reason == RevocationReason.UNSPECIFIED) {
+                return new RevokedStatus(revocationDate);
+            }
+            return new RevokedStatus(revocationDate, reason.getCode());
         }
         if (status.getStatus() == CertificateStatus.UNKNOWN) {
             meterRegistry.counter("ocsp.response.status", "status", "unknown").increment();
@@ -293,6 +300,28 @@ public class OcspResponderService {
         }
         meterRegistry.counter("ocsp.response.status", "status", "good").increment();
         return org.bouncycastle.cert.ocsp.CertificateStatus.GOOD;
+    }
+
+    private void validateCriticalExtensions(OCSPReq ocspReq, Req[] requests) {
+        java.util.Set<?> criticalOids = ocspReq.getCriticalExtensionOIDs();
+        if (criticalOids != null) {
+            for (Object oidObj : criticalOids) {
+                String oid = oidObj instanceof ASN1ObjectIdentifier asn1 ? asn1.getId() : String.valueOf(oidObj);
+                if (!OCSPObjectIdentifiers.id_pkix_ocsp_nonce.getId().equals(oid)) {
+                    throw new MalformedRequestException("Unsupported critical OCSP request extension: " + oid);
+                }
+            }
+        }
+        for (Req req : requests) {
+            Extensions singleExts = req.getSingleRequestExtensions();
+            if (singleExts != null) {
+                ASN1ObjectIdentifier[] criticalSingle = singleExts.getCriticalExtensionOIDs();
+                if (criticalSingle != null && criticalSingle.length > 0) {
+                    throw new MalformedRequestException(
+                            "Unsupported critical OCSP singleRequest extension: " + criticalSingle[0].getId());
+                }
+            }
+        }
     }
 
     private void validateNonce(Extension nonce) {

@@ -243,6 +243,23 @@ class MultiProviderOcspSignerTest {
                 reqId);
         assertThat(directCaMatch).isPresent();
         assertThat(directCaMatch.get().target()).isEqualTo("direct-ca");
+
+        // Future-dated signer certificate (notBefore in the future) must NOT be selected yet
+        Instant futureStart = Instant.now().plus(1, ChronoUnit.DAYS);
+        X509v3CertificateBuilder futureBuilder = new X509v3CertificateBuilder(
+                targetCa.getSubject(),
+                BigInteger.valueOf(99L),
+                Date.from(futureStart),
+                Date.from(futureStart.plus(30, ChronoUnit.DAYS)),
+                new X500Name("CN=Future Signer"),
+                SubjectPublicKeyInfo.getInstance(signerKp.getPublic().getEncoded()));
+        futureBuilder.addExtension(Extension.extendedKeyUsage, false, new ExtendedKeyUsage(KeyPurposeId.id_kp_OCSPSigning));
+        X509CertificateHolder futureCert = futureBuilder.build(
+                new JcaContentSignerBuilder("SHA256withRSA").setProvider("BC").build(caKp.getPrivate()));
+        var futureMatch = CaSignerMatcher.selectBest(
+                List.of(CaSignerMatcher.MatchedSigner.of("future", futureCert, "SHA256withRSA", true)),
+                reqId);
+        assertThat(futureMatch).isEmpty();
     }
 
     @Test

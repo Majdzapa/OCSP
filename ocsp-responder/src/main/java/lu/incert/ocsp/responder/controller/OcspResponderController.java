@@ -1,5 +1,6 @@
 package lu.incert.ocsp.responder.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lu.incert.ocsp.responder.service.OcspResponderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -15,6 +16,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 /**
@@ -70,26 +73,89 @@ public class OcspResponderController {
 
     @Operation(
         summary = "Submit OCSP Request (GET)",
-        description = "RFC 6960 GET method. Takes base64url-encoded ASN.1 DER OCSPRequest in the URL path and returns DER OCSPResponse."
+        description = "RFC 6960 Appendix A.1.1 GET method. Accepts URL-encoded standard Base64 (+, /, =) or base64url DER OCSPRequest and returns DER OCSPResponse."
     )
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "OCSP response generated successfully",
                 content = @Content(mediaType = "application/ocsp-response", schema = @Schema(type = "string", format = "binary"))),
-        @ApiResponse(responseCode = "400", description = "Malformed base64url request string"),
+        @ApiResponse(responseCode = "400", description = "Malformed base64/base64url request string"),
         @ApiResponse(responseCode = "500", description = "Internal responder or signing error")
     })
-    @GetMapping(value = "/{base64Request}", produces = OCSP_RESPONSE_CONTENT_TYPE)
-    public ResponseEntity<byte[]> handleGet(
-            @Parameter(description = "URL-safe Base64 encoded DER OCSPRequest", required = true)
-            @PathVariable("base64Request") String base64Request) {
+    @GetMapping(value = "/**", produces = OCSP_RESPONSE_CONTENT_TYPE)
+    public ResponseEntity<byte[]> handleGetRequest(
+            @Parameter(description = "URL-encoded Base64 or Base64URL DER OCSPRequest", required = false)
+            HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String ctx = request.getContextPath();
+        if (ctx != null && !ctx.isEmpty() && uri.startsWith(ctx)) {
+            uri = uri.substring(ctx.length());
+        }
+        String prefix = "/ocsp/";
+        String tail = uri.startsWith(prefix) ? uri.substring(prefix.length()) : "";
+        return handleGet(tail);
+    }
+
+    /** Direct Base64 / Base64URL OCSP GET handler (supports RFC 6960 standard Base64 with %2B/%2F/= and multi-segment paths). */
+    public ResponseEntity<byte[]> handleGet(String base64Request) {
+        if (base64Request == null || base64Request.isBlank() || base64Request.contains("..")) {
+            return ResponseEntity.badRequest().build();
+        }
         log.debug("GET /ocsp/{}", base64Request.length() > 40 ? base64Request.substring(0, 40) + "..." : base64Request);
         try {
-            byte[] derRequest = Base64.getUrlDecoder().decode(base64Request);
+            byte[] derRequest = decodeBase64OcspRequest(base64Request);
             return toResponse(responderService.handle(derRequest));
         } catch (IllegalArgumentException e) {
             log.warn("Invalid Base64 in GET /ocsp: {}", e.getMessage());
             return ResponseEntity.badRequest().build();
         }
+    }
+
+    /**
+     * Decodes RFC 6960 Appendix A.1.1 URL-encoded standard Base64 (preserving literal '+') as well as
+     * base64url ('-'/'_') strings.
+     */
+    static byte[] decodeBase64OcspRequest(String rawTail) {
+        String trimmed = rawTail.trim();
+        while (trimmed.startsWith("/")) {
+            trimmed = trimmed.substring(1);
+        }
+        String percentDecoded = percentDecodePreservingPlus(trimmed)
+                .replace("\r", "")
+                .replace("\n", "")
+                .replace(' ', '+');
+        if (percentDecoded.isEmpty()) {
+            throw new IllegalArgumentException("Empty OCSP GET request payload");
+        }
+        if (percentDecoded.indexOf('-') >= 0 || percentDecoded.indexOf('_') >= 0) {
+            return Base64.getUrlDecoder().decode(percentDecoded);
+        }
+        return Base64.getDecoder().decode(percentDecoded);
+    }
+
+    private static String percentDecodePreservingPlus(String input) {
+        if (input.indexOf('%') < 0) {
+            return input;
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream(input.length());
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c == '%') {
+                if (i + 2 >= input.length()) {
+                    throw new IllegalArgumentException("Incomplete percent-encoding in OCSP GET path");
+                }
+                int hi = Character.digit(input.charAt(i + 1), 16);
+                int lo = Character.digit(input.charAt(i + 2), 16);
+                if (hi < 0 || lo < 0) {
+                    throw new IllegalArgumentException("Invalid percent-encoding in OCSP GET path");
+                }
+                out.write((hi << 4) | lo);
+                i += 2;
+            } else {
+                byte[] utf8 = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
+                out.write(utf8, 0, utf8.length);
+            }
+        }
+        return out.toString(StandardCharsets.UTF_8);
     }
 
     private ResponseEntity<byte[]> toResponse(byte[] der) {

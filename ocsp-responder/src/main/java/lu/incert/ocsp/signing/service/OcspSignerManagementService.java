@@ -456,7 +456,7 @@ public class OcspSignerManagementService {
         String sigAlg = (request.signatureAlgorithm() != null && !request.signatureAlgorithm().isBlank())
                 ? request.signatureAlgorithm().trim()
                 : signer.getSignatureAlgorithm();
-        boolean activateNow = request.activateImmediately() == null || Boolean.TRUE.equals(request.activateImmediately());
+        boolean activateNow = Boolean.TRUE.equals(request.activateImmediately());
 
         String certAlias = signer.getCode();
         if (signer.getSigningCertificateId() != null) {

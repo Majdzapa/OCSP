@@ -4,6 +4,7 @@ package lu.incert.ocsp.dashboard;
 import lu.incert.ocsp.dashboard.controller.AdminDashboardController;
 import lu.incert.ocsp.shared.config.AppSecurityProperties;
 import lu.incert.ocsp.rabbitmq.config.RabbitMqTlsProperties;
+import lu.incert.ocsp.rabbitmq.service.OutboxReconciliationService;
 import lu.incert.ocsp.status.entity.CertificateStatus;
 import lu.incert.ocsp.status.service.CertificateStatusService;
 import lu.incert.ocsp.signing.hsm.OcspSigner;
@@ -60,6 +61,23 @@ class AdminDashboardControllerTest {
         assertThat(body).containsKey("requestsPerSecond");
         assertThat(body).containsKey("errorRate");
         assertThat(body).containsKey("errorCount");
+        assertThat(body.get("lastReconciliationOk")).isEqualTo(true);
+    }
+
+    @Test
+    void getStats_reflectsUnhealthyReconciliationState() {
+        OutboxReconciliationService recon = mock(OutboxReconciliationService.class);
+        when(recon.isLastReconciliationHealthy()).thenReturn(false);
+
+        RabbitMqTlsProperties rabbitMqTls = new RabbitMqTlsProperties();
+        rabbitMqTls.setEnabled(true);
+        AppSecurityProperties securityProperties = new AppSecurityProperties();
+        AdminDashboardController wired = new AdminDashboardController(
+                statusService, ocspSigner, new SimpleMeterRegistry(), rabbitMqTls, securityProperties, recon);
+
+        ResponseEntity<Map<String, Object>> response = wired.getStats();
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().get("lastReconciliationOk")).isEqualTo(false);
     }
 }
 

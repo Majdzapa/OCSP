@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.Connector;
 import org.apache.coyote.http11.Http11NioProtocol;
+import org.apache.tomcat.util.buf.EncodedSolidusHandling;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -28,6 +29,10 @@ public class ManagementPortConnectorConfig {
     @Bean
     public WebServerFactoryCustomizer<TomcatServletWebServerFactory> managementPortConnectorCustomizer() {
         return factory -> {
+            // Allow %2F in RFC 6960 Appendix A.1.1 GET /ocsp/{urlEncodedBase64} requests
+            factory.addConnectorCustomizers(connector ->
+                    connector.setEncodedSolidusHandling(EncodedSolidusHandling.PASS_THROUGH.getValue()));
+
             AppSecurityProperties.PortIsolation isolation = securityProperties.getPortIsolation();
             if (isolation == null || !isolation.isEnabled()) {
                 return;
@@ -58,6 +63,7 @@ public class ManagementPortConnectorConfig {
             adminConnector.setScheme("http");
             adminConnector.setSecure(false);
             adminConnector.setPort(adminPort);
+            adminConnector.setEncodedSolidusHandling(EncodedSolidusHandling.PASS_THROUGH.getValue());
             factory.addAdditionalConnectors(adminConnector);
             log.info("Port isolation ACTIVE: public OCSP on port {}, dedicated management connector started on port {} (/console/**, /api/**, /docs/**, /actuator/**)",
                     ocspPort, adminPort);

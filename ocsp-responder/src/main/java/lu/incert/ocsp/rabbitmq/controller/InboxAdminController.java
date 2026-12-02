@@ -38,16 +38,21 @@ public class InboxAdminController {
     private final OutboxReconciliationService reconciliationService;
 
     @Operation(summary = "List replicated certificate statuses",
-               description = "Returns all certificates replicated into the OCSP responder database via RabbitMQ events")
+               description = "Returns a paginated slice of certificates replicated into the OCSP responder database via RabbitMQ events")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Replicated certificate statuses returned successfully"),
         @ApiResponse(responseCode = "401", description = "Unauthorized")
     })
     @GetMapping("/certificates")
     @PreAuthorize("hasPermission(null, 'INBOX_READ')")
-    public ResponseEntity<List<Map<String, Object>>> getCertificates() {
+    public ResponseEntity<Map<String, Object>> getCertificates(
+            @Parameter(description = "Page number (zero-based)", example = "0")
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @Parameter(description = "Page size (1..200)", example = "50")
+            @RequestParam(value = "size", defaultValue = "50") int size) {
         HexFormat hex = HexFormat.of();
-        List<Map<String, Object>> list = statusService.findAll().stream().map(r -> {
+        Page<RevocationStatus> paged = statusService.findPaged(page, size);
+        List<Map<String, Object>> items = paged.getContent().stream().map(r -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("serialNumberHex", hex.formatHex(r.getSerialNumber()));
             m.put("issuerNameHashHex", hex.formatHex(r.getIssuerNameHash()));
@@ -61,7 +66,13 @@ public class InboxAdminController {
             m.put("sequence", r.getSequence());
             return m;
         }).toList();
-        return ResponseEntity.ok(list);
+        return ResponseEntity.ok(Map.of(
+                "certificates", items,
+                "total", paged.getTotalElements(),
+                "totalPages", paged.getTotalPages(),
+                "page", paged.getNumber(),
+                "size", paged.getSize()
+        ));
     }
 
     @Operation(summary = "Get inbox events", description = "Retrieves paginated list of certificate status change events received by the responder via RabbitMQ")

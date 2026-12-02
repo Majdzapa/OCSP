@@ -155,15 +155,14 @@ public class OcspSignerController {
         }
     }
 
-    @Operation(summary = "Import a CA-signed X.509 certificate into the Signer and its HSM Vslot(s) (POST /signer/{id}/cert)")
+    @Operation(summary = "Import a CA-signed X.509 certificate into the Signer (POST /signer/{id}/cert)")
     @PostMapping("/{id}/cert")
     @PreAuthorize("hasPermission(null, 'SIGNING_CERT_IMPORT')")
     public ResponseEntity<?> importCertificate(
             @PathVariable Long id,
             @Valid @RequestBody SignerCertImportRequest request,
             Authentication auth) {
-        boolean activateRequested = request.activateImmediately() == null || Boolean.TRUE.equals(request.activateImmediately());
-        if (activateRequested && !isAdmin(auth)) {
+        if (Boolean.TRUE.equals(request.activateImmediately()) && !isAdmin(auth)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("error", "Only ROLE_ADMIN can activate a signer immediately on certificate import"));
         }

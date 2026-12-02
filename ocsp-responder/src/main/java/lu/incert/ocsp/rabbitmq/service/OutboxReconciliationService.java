@@ -119,6 +119,28 @@ public class OutboxReconciliationService {
     private static final int RECONCILE_BATCH_SIZE = 500;
     private static final int FAILED_INBOX_SAMPLE_LIMIT = 1000;
 
+    /**
+     * Read-only reconciliation health check used by the admin dashboard without triggering outbound AMQP requests.
+     */
+    public boolean isLastReconciliationHealthy() {
+        if (inboxRepository.countByProcessingStatus("FAILED") > 0) {
+            return false;
+        }
+        OutboxManifestEvent manifest = latestManifestRef.get();
+        if (manifest == null) {
+            return true;
+        }
+        if (manifest.pendingOutboxEvents() > 0) {
+            return false;
+        }
+        HexFormat hex = HexFormat.of();
+        if (!findMissingInboxEventIds(manifest).isEmpty()) {
+            return false;
+        }
+        ManifestDiff diff = compareManifestCertificates(manifest, hex);
+        return diff.missingSerials().isEmpty() && diff.mismatches().isEmpty();
+    }
+
     public Map<String, Object> verifyReconciliation() {
         OutboxManifestEvent manifest = latestManifestRef.get();
         if (manifest == null) {
@@ -130,20 +152,7 @@ public class OutboxReconciliationService {
                 "FAILED", PageRequest.of(0, FAILED_INBOX_SAMPLE_LIMIT));
         long failedInInboxTotal = inboxRepository.countByProcessingStatus("FAILED");
 
-        List<String> missingInInboxEventIds = new ArrayList<>();
-        if (manifest != null && manifest.outboxEventIds() != null && !manifest.outboxEventIds().isEmpty()) {
-            Set<String> presentEventIds = new HashSet<>();
-            List<String> outboxIds = manifest.outboxEventIds();
-            for (int i = 0; i < outboxIds.size(); i += RECONCILE_BATCH_SIZE) {
-                List<String> chunk = outboxIds.subList(i, Math.min(i + RECONCILE_BATCH_SIZE, outboxIds.size()));
-                presentEventIds.addAll(inboxRepository.findExistingEventIds(chunk));
-            }
-            for (String outboxEventId : outboxIds) {
-                if (!presentEventIds.contains(outboxEventId)) {
-                    missingInInboxEventIds.add(outboxEventId);
-                }
-            }
-        }
+        List<String> missingInInboxEventIds = findMissingInboxEventIds(manifest);
 
         List<String> missingSerials = new ArrayList<>();
         List<Map<String, Object>> mismatches = new ArrayList<>();
@@ -151,30 +160,10 @@ public class OutboxReconciliationService {
         int fallbackSampleTotal = 0;
 
         if (manifest != null && manifest.certificates() != null) {
-            Map<String, RevocationStatus> responderMap = loadResponderMapForManifest(manifest.certificates(), hex);
-            for (OutboxManifestEvent.CertificateDigest cert : manifest.certificates()) {
-                String serialHex = canonicalHex(cert.serialNumberHex());
-                if (serialHex.isEmpty()) continue;
-
-                String expectedStatus = String.valueOf(cert.status());
-                RevocationStatus rc = responderMap.get(serialHex);
-                if (rc == null) {
-                    missingSerials.add(serialHex);
-                } else {
-                    String respStatus = rc.getStatus().name();
-                    if (!expectedStatus.equalsIgnoreCase(respStatus) || rc.getSequence() < cert.sequence()) {
-                        Map<String, Object> mismatch = new LinkedHashMap<>();
-                        mismatch.put("serialNumberHex", serialHex);
-                        mismatch.put("kmsStatus", expectedStatus);
-                        mismatch.put("responderStatus", respStatus);
-                        mismatch.put("kmsSequence", cert.sequence());
-                        mismatch.put("responderSequence", rc.getSequence());
-                        mismatches.add(mismatch);
-                    } else {
-                        matched++;
-                    }
-                }
-            }
+            ManifestDiff diff = compareManifestCertificates(manifest, hex);
+            missingSerials.addAll(diff.missingSerials());
+            mismatches.addAll(diff.mismatches());
+            matched = diff.matched();
         } else {
             // Bounded fallback to latest Inbox page vs Responder DB until the first RabbitMQ Outbox manifest arrives
             List<InboxEvent> recentInbox = inboxRepository.findAllByOrderByReceivedAtDesc(
@@ -251,6 +240,59 @@ public class OutboxReconciliationService {
         result.put("verifiedAt", Instant.now().toString());
         return result;
     }
+
+    private List<String> findMissingInboxEventIds(OutboxManifestEvent manifest) {
+        List<String> missing = new ArrayList<>();
+        if (manifest != null && manifest.outboxEventIds() != null && !manifest.outboxEventIds().isEmpty()) {
+            Set<String> presentEventIds = new HashSet<>();
+            List<String> outboxIds = manifest.outboxEventIds();
+            for (int i = 0; i < outboxIds.size(); i += RECONCILE_BATCH_SIZE) {
+                List<String> chunk = outboxIds.subList(i, Math.min(i + RECONCILE_BATCH_SIZE, outboxIds.size()));
+                presentEventIds.addAll(inboxRepository.findExistingEventIds(chunk));
+            }
+            for (String outboxEventId : outboxIds) {
+                if (!presentEventIds.contains(outboxEventId)) {
+                    missing.add(outboxEventId);
+                }
+            }
+        }
+        return missing;
+    }
+
+    private ManifestDiff compareManifestCertificates(OutboxManifestEvent manifest, HexFormat hex) {
+        List<String> missingSerials = new ArrayList<>();
+        List<Map<String, Object>> mismatches = new ArrayList<>();
+        int matched = 0;
+        if (manifest != null && manifest.certificates() != null) {
+            Map<String, RevocationStatus> responderMap = loadResponderMapForManifest(manifest.certificates(), hex);
+            for (OutboxManifestEvent.CertificateDigest cert : manifest.certificates()) {
+                String serialHex = canonicalHex(cert.serialNumberHex());
+                if (serialHex.isEmpty()) continue;
+
+                String expectedStatus = String.valueOf(cert.status());
+                RevocationStatus rc = responderMap.get(serialHex);
+                if (rc == null) {
+                    missingSerials.add(serialHex);
+                } else {
+                    String respStatus = rc.getStatus().name();
+                    if (!expectedStatus.equalsIgnoreCase(respStatus) || rc.getSequence() < cert.sequence()) {
+                        Map<String, Object> mismatch = new LinkedHashMap<>();
+                        mismatch.put("serialNumberHex", serialHex);
+                        mismatch.put("kmsStatus", expectedStatus);
+                        mismatch.put("responderStatus", respStatus);
+                        mismatch.put("kmsSequence", cert.sequence());
+                        mismatch.put("responderSequence", rc.getSequence());
+                        mismatches.add(mismatch);
+                    } else {
+                        matched++;
+                    }
+                }
+            }
+        }
+        return new ManifestDiff(missingSerials, mismatches, matched);
+    }
+
+    private record ManifestDiff(List<String> missingSerials, List<Map<String, Object>> mismatches, int matched) {}
 
     private Map<String, RevocationStatus> loadResponderMapForManifest(
             List<OutboxManifestEvent.CertificateDigest> certificates, HexFormat hex) {

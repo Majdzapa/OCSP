@@ -84,7 +84,9 @@ export const getRevocationEvents = (page = 0, size = 25) => api.get('/revocation
 // ---- Cert Status Check (Database status check in ocsp-responder) ----
 export const checkCertStatus = (serialHex) => api.get(`/cert-check/${serialHex}`).then((r) => r.data);
 // ---- Replicated Certificates Inventory (Received from RabbitMQ) ----
-export const getReplicatedCertificates = () => api.get('/certificates').then((r) => r.data);
+export const getReplicatedCertificates = (page = 0, size = 50) => api
+    .get('/certificates', { params: { page, size } })
+    .then((r) => r.data?.certificates ?? (Array.isArray(r.data) ? r.data : []));
 // ---- Live RFC 6960 OCSP Request Test (Dispatched via ocsp-responder /api/v1/client) ----
 export const getClientInfo = () => ocspClientApi.get('/info').then((r) => r.data);
 export const getClientPresets = () => ocspClientApi.get('/presets').then((r) => r.data);

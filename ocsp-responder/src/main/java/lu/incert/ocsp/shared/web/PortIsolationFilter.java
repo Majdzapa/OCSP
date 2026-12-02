@@ -51,6 +51,11 @@ public class PortIsolationFilter extends OncePerRequestFilter {
 
         int localPort = request.getLocalPort();
         String path = extractNormalizedPath(request);
+        String lowerPath = path.toLowerCase(java.util.Locale.ROOT);
+        if (lowerPath.contains("..") || lowerPath.contains("%2e")) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
 
         if (localPort == isolation.getOcspPort()) {
             if (!isPublicOcspPath(path)) {

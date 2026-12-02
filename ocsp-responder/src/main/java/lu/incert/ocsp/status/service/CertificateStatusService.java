@@ -98,6 +98,12 @@ public class CertificateStatusService {
     }
 
     @Transactional(readOnly = true)
+    public Page<RevocationStatus> findPaged(int page, int size) {
+        return repository.findAll(
+            PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200), Sort.by("updatedAt").descending()));
+    }
+
+    @Transactional(readOnly = true)
     public long countAll() {
         return repository.count();
     }

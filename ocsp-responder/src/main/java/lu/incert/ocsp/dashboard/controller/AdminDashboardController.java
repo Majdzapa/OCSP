@@ -5,6 +5,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import lu.incert.ocsp.shared.config.AppSecurityProperties;
 import lu.incert.ocsp.shared.config.OpenApiConfig;
 import lu.incert.ocsp.rabbitmq.config.RabbitMqTlsProperties;
+import lu.incert.ocsp.rabbitmq.service.OutboxReconciliationService;
 import lu.incert.ocsp.status.entity.CertificateStatus;
 import lu.incert.ocsp.status.service.CertificateStatusService;
 import lu.incert.ocsp.signing.hsm.OcspSigner;
@@ -15,7 +16,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,7 +26,6 @@ import java.util.concurrent.atomic.AtomicLong;
 
 @RestController
 @RequestMapping("/api/v1/admin")
-@RequiredArgsConstructor
 @Tag(name = "Admin Dashboard", description = "System metrics, health indicators, and signing key lifecycle statistics")
 @SecurityRequirement(name = OpenApiConfig.BASIC_AUTH_SCHEME)
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH_SCHEME)
@@ -36,6 +36,32 @@ public class AdminDashboardController {
     private final MeterRegistry meterRegistry;
     private final RabbitMqTlsProperties rabbitMqTls;
     private final AppSecurityProperties securityProperties;
+    private final OutboxReconciliationService reconciliationService;
+
+    public AdminDashboardController(
+            CertificateStatusService statusService,
+            OcspSigner ocspSigner,
+            MeterRegistry meterRegistry,
+            RabbitMqTlsProperties rabbitMqTls,
+            AppSecurityProperties securityProperties) {
+        this(statusService, ocspSigner, meterRegistry, rabbitMqTls, securityProperties, null);
+    }
+
+    @Autowired
+    public AdminDashboardController(
+            CertificateStatusService statusService,
+            OcspSigner ocspSigner,
+            MeterRegistry meterRegistry,
+            RabbitMqTlsProperties rabbitMqTls,
+            AppSecurityProperties securityProperties,
+            @Autowired(required = false) OutboxReconciliationService reconciliationService) {
+        this.statusService = statusService;
+        this.ocspSigner = ocspSigner;
+        this.meterRegistry = meterRegistry;
+        this.rabbitMqTls = rabbitMqTls;
+        this.securityProperties = securityProperties;
+        this.reconciliationService = reconciliationService;
+    }
 
     private final AtomicLong lastTimerCount = new AtomicLong(0);
     private final AtomicLong lastSampleNanos = new AtomicLong(System.nanoTime());
@@ -61,6 +87,7 @@ public class AdminDashboardController {
         double errorCount    = getCounterValue("ocsp.request.error");
         double errorRate     = totalRequests > 0 ? Math.min(1.0, errorCount / totalRequests) : 0.0;
         double requestsPerSecond = getRequestsPerSecond("ocsp.request.duration");
+        boolean lastReconciliationOk = reconciliationService == null || reconciliationService.isLastReconciliationHealthy();
 
         return ResponseEntity.ok(Map.ofEntries(
             Map.entry("totalCertificates", totalCerts),
@@ -78,7 +105,7 @@ public class AdminDashboardController {
             Map.entry("errorRate", errorRate),
             Map.entry("errorCount", errorCount),
             Map.entry("ocspSigningCertDaysRemaining", signingCertDaysLeft),
-            Map.entry("lastReconciliationOk", true)
+            Map.entry("lastReconciliationOk", lastReconciliationOk)
         ));
     }
 

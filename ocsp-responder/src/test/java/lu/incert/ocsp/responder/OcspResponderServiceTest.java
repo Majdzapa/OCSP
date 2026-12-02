@@ -13,6 +13,7 @@ import lu.incert.ocsp.signing.hsm.UnauthorizedIssuerException;
 import lu.incert.ocsp.signing.port.DeviceLockedException;
 import lu.incert.ocsp.signing.hsm.SoftwareKeyOcspSigner;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ocsp.OCSPObjectIdentifiers;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.BasicConstraints;
@@ -255,6 +256,66 @@ class OcspResponderServiceTest {
         assertThat(response.getStatus()).isEqualTo(OCSPRespBuilder.UNAUTHORIZED);
         assertThat(response.getResponseObject()).isNull();
         assertThat(meterRegistry.counter("ocsp.request.error", "reason", "unauthorized").count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void shouldRejectUnsupportedCriticalRequestAndSingleExtensionsPerRfc6960() throws Exception {
+        DigestCalculatorProvider digCalcProv = new JcaDigestCalculatorProviderBuilder().setProvider("BC").build();
+        CertificateID certId = new CertificateID(digCalcProv.get(CertificateID.HASH_SHA1), caCertHolder, BigInteger.valueOf(8888));
+        ASN1ObjectIdentifier unknownOid = new ASN1ObjectIdentifier("1.3.6.1.4.1.99999.1.99");
+
+        // 1. Critical top-level request extension -> MALFORMED_REQUEST
+        OCSPReqBuilder criticalReqBuilder = new OCSPReqBuilder();
+        criticalReqBuilder.addRequest(certId);
+        criticalReqBuilder.setRequestExtensions(new Extensions(new Extension(
+                unknownOid, true, new DEROctetString(new byte[]{1, 2}))));
+        OCSPResp criticalResp = new OCSPResp(service.handle(criticalReqBuilder.build().getEncoded()));
+        assertThat(criticalResp.getStatus()).isEqualTo(OCSPRespBuilder.MALFORMED_REQUEST);
+
+        // 2. Critical singleRequest extension -> MALFORMED_REQUEST
+        OCSPReqBuilder singleCriticalBuilder = new OCSPReqBuilder();
+        singleCriticalBuilder.addRequest(certId, new Extensions(new Extension(
+                unknownOid, true, new DEROctetString(new byte[]{3, 4}))));
+        OCSPResp singleCriticalResp = new OCSPResp(service.handle(singleCriticalBuilder.build().getEncoded()));
+        assertThat(singleCriticalResp.getStatus()).isEqualTo(OCSPRespBuilder.MALFORMED_REQUEST);
+
+        // 3. Non-critical unknown extension -> ignored and answered SUCCESSFUL
+        when(statusService.findByCertId(any(), any(), any())).thenReturn(Optional.empty());
+        OCSPReqBuilder nonCriticalBuilder = new OCSPReqBuilder();
+        nonCriticalBuilder.addRequest(certId);
+        nonCriticalBuilder.setRequestExtensions(new Extensions(new Extension(
+                unknownOid, false, new DEROctetString(new byte[]{5, 6}))));
+        OCSPResp nonCriticalResp = new OCSPResp(service.handle(nonCriticalBuilder.build().getEncoded()));
+        assertThat(nonCriticalResp.getStatus()).isEqualTo(OCSPRespBuilder.SUCCESSFUL);
+    }
+
+    @Test
+    void shouldOmitRevocationReasonWhenReasonIsNullOrUnspecifiedPerRfc5280() throws Exception {
+        BigInteger serialNullReason = BigInteger.valueOf(11111);
+        DigestCalculatorProvider digCalcProv = new JcaDigestCalculatorProviderBuilder().setProvider("BC").build();
+        CertificateID certId = new CertificateID(digCalcProv.get(CertificateID.HASH_SHA1), caCertHolder, serialNullReason);
+
+        when(statusService.findByCertId(any(), any(), any())).thenReturn(Optional.of(
+                RevocationStatus.builder()
+                        .issuerNameHash(certId.getIssuerNameHash())
+                        .issuerKeyHash(certId.getIssuerKeyHash())
+                        .serialNumber(serialNullReason.toByteArray())
+                        .status(CertificateStatus.REVOKED)
+                        .revocationTime(Instant.now().minus(1, ChronoUnit.HOURS))
+                        .revocationReason(null)
+                        .thisUpdate(Instant.now())
+                        .sequence(1)
+                        .build()
+        ));
+
+        OCSPReqBuilder reqBuilder = new OCSPReqBuilder();
+        reqBuilder.addRequest(certId);
+        OCSPResp response = new OCSPResp(service.handle(reqBuilder.build().getEncoded()));
+        assertThat(response.getStatus()).isEqualTo(OCSPRespBuilder.SUCCESSFUL);
+
+        BasicOCSPResp basicResp = (BasicOCSPResp) response.getResponseObject();
+        RevokedStatus revoked = (RevokedStatus) basicResp.getResponses()[0].getCertStatus();
+        assertThat(revoked.hasRevocationReason()).isFalse();
     }
 
 

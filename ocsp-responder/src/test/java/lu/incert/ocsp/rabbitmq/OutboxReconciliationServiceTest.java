@@ -105,5 +105,35 @@ class OutboxReconciliationServiceTest {
         String sentJson = new String(msgCaptor.getValue().getBody(), StandardCharsets.UTF_8);
         assertThat(sentJson).contains("REPLAY_EVENTS").contains("evt-missing").contains("evt-2").contains("02b3");
     }
+
+    @Test
+    void isLastReconciliationHealthyReflectsFailedAndManifestStateWithoutSendingAmqp() throws Exception {
+        // Initially no failed events and no manifest -> healthy without triggering AMQP
+        when(inboxRepository.countByProcessingStatus("FAILED")).thenReturn(0L);
+        assertThat(service.isLastReconciliationHealthy()).isTrue();
+        verify(rabbitTemplate, org.mockito.Mockito.never()).send(any(), any(), any(Message.class));
+
+        // Failed inbox events -> unhealthy
+        when(inboxRepository.countByProcessingStatus("FAILED")).thenReturn(2L);
+        assertThat(service.isLastReconciliationHealthy()).isFalse();
+
+        // Clean inbox + synchronized manifest -> healthy
+        when(inboxRepository.countByProcessingStatus("FAILED")).thenReturn(0L);
+        OutboxManifestEvent healthyManifest = new OutboxManifestEvent(
+                "man-ok", Instant.now(), 1, 1L, 1L, 0L,
+                List.of("evt-1"),
+                List.of(new OutboxManifestEvent.CertificateDigest("01a2", "GOOD", null, 1L, "evt-1"))
+        );
+        service.onOutboxManifest(objectMapper.writeValueAsString(healthyManifest));
+        when(inboxRepository.findExistingEventIds(List.of("evt-1"))).thenReturn(List.of("evt-1"));
+        when(statusService.findBySerialNumbers(any())).thenReturn(List.of(
+                RevocationStatus.builder()
+                        .serialNumber(new BigInteger("01a2", 16).toByteArray())
+                        .status(CertificateStatus.GOOD)
+                        .sequence(1L)
+                        .build()
+        ));
+        assertThat(service.isLastReconciliationHealthy()).isTrue();
+    }
 }
 
