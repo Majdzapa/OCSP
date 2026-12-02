@@ -202,6 +202,34 @@ public final class CaSignerMatcher {
         return null;
     }
 
+    /**
+     * Computes canonical SHA-1 {@code issuerNameHash} and {@code issuerKeyHash} (20 bytes each)
+     * for a matched signer so non-SHA-1 OCSP requests (e.g. SHA-256 {@code CertID}) can look up
+     * SHA-1-indexed rows in {@code revocation_status}.
+     */
+    public static byte[][] computeSha1IssuerHashes(MatchedSigner<?> matched) {
+        if (matched == null) {
+            return new byte[][]{null, null};
+        }
+        try {
+            MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
+            if (matched.isCa() && matched.subjectEncoded() != null && matched.subjectPublicKeyBits() != null) {
+                return new byte[][]{
+                        sha1.digest(matched.subjectEncoded()),
+                        sha1.digest(matched.subjectPublicKeyBits())
+                };
+            }
+            byte[] nameHash = matched.issuerEncoded() != null ? sha1.digest(matched.issuerEncoded()) : null;
+            byte[] keyHash = matched.authorityKeyId();
+            if (keyHash == null && matched.subjectPublicKeyBits() != null && matched.isCa()) {
+                keyHash = sha1.digest(matched.subjectPublicKeyBits());
+            }
+            return new byte[][]{nameHash, keyHash};
+        } catch (NoSuchAlgorithmException e) {
+            return new byte[][]{null, null};
+        }
+    }
+
     private static String resolveDigestName(ASN1ObjectIdentifier oid) {
         if (OIWObjectIdentifiers.idSHA1.equals(oid)) return "SHA-1";
         if (NISTObjectIdentifiers.id_sha256.equals(oid)) return "SHA-256";

@@ -118,6 +118,16 @@ class MultiProviderOcspSignerTest {
             assertThat(verifySignature(signer2Kp, payload, sig2)).isTrue();
             assertThat(dev2.signCount.get()).isEqualTo(1);
 
+            // SHA-256 CertID must also match CA1 and populate 20-byte SHA-1 issuer hashes for DB fallback
+            CertificateID sha256ForCa1 = new CertificateID(
+                    dcp.get(new org.bouncycastle.asn1.x509.AlgorithmIdentifier(
+                            org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_sha256)),
+                    ca1, BigInteger.valueOf(88));
+            OcspSigner.SigningSelection sha256Sel = multiSigner.selectSigner(sha256ForCa1);
+            assertThat(sha256Sel.chain()[0].getSubject().toString()).isEqualTo("CN=OCSP Signer 1");
+            assertThat(sha256Sel.sha1IssuerNameHash()).isEqualTo(idForCa1.getIssuerNameHash());
+            assertThat(sha256Sel.sha1IssuerKeyHash()).isEqualTo(idForCa1.getIssuerKeyHash());
+
             // Unknown / unauthorized Issuing CA must throw UnauthorizedIssuerException without touching HSM
             KeyPair ca3Kp = kpg.generateKeyPair();
             X509CertificateHolder unknownCa = buildSelfSignedCa("CN=Unknown CA Three,O=Other,C=LU", ca3Kp);

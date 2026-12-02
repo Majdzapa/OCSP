@@ -318,6 +318,40 @@ class OcspResponderServiceTest {
         assertThat(revoked.hasRevocationReason()).isFalse();
     }
 
+    @Test
+    void shouldPassSha256CertIdAlgorithmToStatusService() throws Exception {
+        BigInteger serial = BigInteger.valueOf(22222);
+        DigestCalculatorProvider digCalcProv = new JcaDigestCalculatorProviderBuilder().setProvider("BC").build();
+        CertificateID sha256CertId = new CertificateID(
+                digCalcProv.get(new org.bouncycastle.asn1.x509.AlgorithmIdentifier(
+                        org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_sha256)),
+                caCertHolder, serial);
+
+        when(statusService.findByCertId(
+                org.mockito.ArgumentMatchers.eq(org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_sha256),
+                org.mockito.ArgumentMatchers.eq(sha256CertId.getIssuerNameHash()),
+                org.mockito.ArgumentMatchers.eq(sha256CertId.getIssuerKeyHash()),
+                org.mockito.ArgumentMatchers.eq(serial.toByteArray()),
+                any(),
+                any())).thenReturn(Optional.of(
+                RevocationStatus.builder()
+                        .issuerNameHash(sha256CertId.getIssuerNameHash())
+                        .issuerKeyHash(sha256CertId.getIssuerKeyHash())
+                        .serialNumber(serial.toByteArray())
+                        .status(CertificateStatus.GOOD)
+                        .thisUpdate(Instant.now())
+                        .sequence(1)
+                        .build()
+        ));
+
+        OCSPReqBuilder reqBuilder = new OCSPReqBuilder();
+        reqBuilder.addRequest(sha256CertId);
+        OCSPResp response = new OCSPResp(service.handle(reqBuilder.build().getEncoded()));
+        assertThat(response.getStatus()).isEqualTo(OCSPRespBuilder.SUCCESSFUL);
+        BasicOCSPResp basicResp = (BasicOCSPResp) response.getResponseObject();
+        assertThat(basicResp.getResponses()[0].getCertStatus()).isNull(); // null == GOOD in BouncyCastle
+    }
+
 
     private static OcspResponderProperties responderProperties() {
         OcspResponderProperties properties = new OcspResponderProperties();

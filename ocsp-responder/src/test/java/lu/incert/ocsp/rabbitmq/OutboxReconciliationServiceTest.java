@@ -7,8 +7,10 @@ import lu.incert.ocsp.rabbitmq.config.OcspRabbitMqProperties;
 import lu.incert.ocsp.status.entity.CertificateStatus;
 import lu.incert.ocsp.rabbitmq.entity.InboxEvent;
 import lu.incert.ocsp.status.entity.RevocationStatus;
+import lu.incert.ocsp.rabbitmq.entity.ReconciliationManifestState;
 import lu.incert.ocsp.rabbitmq.messaging.OutboxManifestEvent;
 import lu.incert.ocsp.rabbitmq.repository.InboxEventRepository;
+import lu.incert.ocsp.rabbitmq.repository.ReconciliationManifestStateRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,17 +45,21 @@ class OutboxReconciliationServiceTest {
     @Mock
     private RabbitTemplate rabbitTemplate;
 
+    @Mock
+    private ReconciliationManifestStateRepository manifestStateRepository;
+
     private ObjectMapper objectMapper;
+    private OcspRabbitMqProperties rabbitProperties;
     private OutboxReconciliationService service;
 
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
-        OcspRabbitMqProperties rabbitProperties = new OcspRabbitMqProperties();
+        rabbitProperties = new OcspRabbitMqProperties();
         rabbitProperties.setExchange("incert.certificate.status");
         rabbitProperties.setReconciliationRequestRoutingKey("incert.reconciliation.request.v1");
         service = new OutboxReconciliationService(inboxRepository, statusService, rabbitTemplate, objectMapper,
-                rabbitProperties);
+                rabbitProperties, manifestStateRepository);
     }
 
     @Test
@@ -134,6 +140,37 @@ class OutboxReconciliationServiceTest {
                         .build()
         ));
         assertThat(service.isLastReconciliationHealthy()).isTrue();
+    }
+
+    @Test
+    void shouldShareManifestAcrossNodesViaDatabaseState() throws Exception {
+        OutboxManifestEvent manifest = new OutboxManifestEvent(
+                "man-shared", Instant.now(), 1, 1L, 1L, 0L,
+                List.of("evt-1"),
+                List.of(new OutboxManifestEvent.CertificateDigest("01a2", "GOOD", null, 1L, "evt-1"))
+        );
+        String json = objectMapper.writeValueAsString(manifest);
+        when(manifestStateRepository.findById(ReconciliationManifestState.SINGLETON_ID))
+                .thenReturn(java.util.Optional.empty());
+
+        service.onOutboxManifest(json);
+
+        ArgumentCaptor<ReconciliationManifestState> savedCaptor =
+                ArgumentCaptor.forClass(ReconciliationManifestState.class);
+        verify(manifestStateRepository).save(savedCaptor.capture());
+        ReconciliationManifestState persisted = savedCaptor.getValue();
+        assertThat(persisted.getManifestId()).isEqualTo("man-shared");
+
+        // Simulate a second responder node with an empty local AtomicReference reading from MariaDB
+        OutboxReconciliationService nodeB = new OutboxReconciliationService(
+                inboxRepository, statusService, rabbitTemplate, objectMapper, rabbitProperties, manifestStateRepository);
+        when(manifestStateRepository.findById(ReconciliationManifestState.SINGLETON_ID))
+                .thenReturn(java.util.Optional.of(persisted));
+
+        assertThat(nodeB.getLatestManifest())
+                .isNotNull()
+                .extracting(OutboxManifestEvent::manifestId)
+                .isEqualTo("man-shared");
     }
 }
 

@@ -107,9 +107,13 @@ public class SecurityConfig {
     @Bean
     @Order(1)
     public SecurityFilterChain ocspProtocolFilterChain(HttpSecurity http) throws Exception {
+        boolean portIsolation = securityProperties.getPortIsolation() != null
+                && securityProperties.getPortIsolation().isEnabled();
+        String[] publicEndpoints = portIsolation
+                ? new String[]{"/ocsp", "/ocsp/**", "/actuator/health", "/actuator/info"}
+                : new String[]{"/ocsp", "/ocsp/**", "/actuator/health", "/actuator/info", "/actuator/prometheus"};
         http
-            .securityMatcher("/ocsp", "/ocsp/**", "/actuator/health", "/actuator/info", "/actuator/prometheus",
-                    "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
+            .securityMatcher(publicEndpoints)
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -152,6 +156,7 @@ public class SecurityConfig {
                         "/favicon.ico"
                 ).permitAll()
                 .requestMatchers("/api/v1/client/**").permitAll()
+                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").authenticated()
                 .requestMatchers("/api/v1/admin/**").authenticated()
                 .anyRequest().authenticated()
             );

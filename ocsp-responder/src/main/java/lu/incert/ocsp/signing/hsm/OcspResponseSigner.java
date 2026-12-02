@@ -22,6 +22,15 @@ public interface OcspResponseSigner {
         return new SigningSelection(getSignerChain(), createContentSigner());
     }
 
-    record SigningSelection(X509CertificateHolder[] chain, ContentSigner contentSigner) {}
+    record SigningSelection(
+            X509CertificateHolder[] chain,
+            ContentSigner contentSigner,
+            byte[] sha1IssuerNameHash,
+            byte[] sha1IssuerKeyHash
+    ) {
+        public SigningSelection(X509CertificateHolder[] chain, ContentSigner contentSigner) {
+            this(chain, contentSigner, null, null);
+        }
+    }
 }
 

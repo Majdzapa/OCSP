@@ -284,7 +284,8 @@ public class MultiProviderOcspSigner implements OcspSigner {
                         ref.keyLabel(), selected.algorithm(), ref.prehashInJvm());
                 ContentSigner observedSigner = observeContentSigner(
                         delegate, provider.providerId(), ref.keyLabel(), selected.algorithm(), ref.prehashInJvm());
-                return new SigningSelection(selected.chain(), observedSigner);
+                byte[][] sha1Hashes = CaSignerMatcher.computeSha1IssuerHashes(selected);
+                return new SigningSelection(selected.chain(), observedSigner, sha1Hashes[0], sha1Hashes[1]);
             } catch (Exception e) {
                 selectObs.error(e);
                 throw e;

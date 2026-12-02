@@ -4,18 +4,20 @@ package lu.incert.ocsp.rabbitmq.service;
 import lu.incert.ocsp.status.service.CertificateStatusService;
 import lu.incert.ocsp.rabbitmq.config.OcspRabbitMqProperties;
 import lu.incert.ocsp.rabbitmq.entity.InboxEvent;
+import lu.incert.ocsp.rabbitmq.entity.ReconciliationManifestState;
 import lu.incert.ocsp.status.entity.RevocationStatus;
 import lu.incert.ocsp.rabbitmq.messaging.OutboxManifestEvent;
 import lu.incert.ocsp.rabbitmq.messaging.ReconciliationCommandMessage;
 import lu.incert.ocsp.rabbitmq.repository.InboxEventRepository;
+import lu.incert.ocsp.rabbitmq.repository.ReconciliationManifestStateRepository;
 import lu.incert.ocsp.shared.usecase.CanonicalizeSerialHexUseCase;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
@@ -27,15 +29,15 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Purely event-driven Outbox <-> Inbox reconciliation service.
  * <p>
- * Consumes {@link OutboxManifestEvent} messages broadcast by KMS over RabbitMQ and compares
- * KMS Outbox event IDs and certificate digests against {@code ocsp.inbox_event} and
+ * Consumes {@link OutboxManifestEvent} messages broadcast by KMS over RabbitMQ, persists the latest
+ * manifest in MariaDB ({@code reconciliation_manifest_state}) so all cluster nodes share a single view,
+ * and compares KMS Outbox event IDs and certificate digests against {@code ocsp.inbox_event} and
  * {@code ocsp.revocation_status} without making any HTTP/REST call to KMS.
  * When missing, failed, or stale events are found, can publish a {@link ReconciliationCommandMessage}
  * over RabbitMQ asking KMS to replay them.
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class OutboxReconciliationService {
 
     private final InboxEventRepository inboxRepository;
@@ -43,14 +45,53 @@ public class OutboxReconciliationService {
     private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
     private final OcspRabbitMqProperties rabbitProperties;
+    private final ReconciliationManifestStateRepository manifestStateRepository;
 
     private final AtomicReference<OutboxManifestEvent> latestManifestRef = new AtomicReference<>();
+
+    public OutboxReconciliationService(
+            InboxEventRepository inboxRepository,
+            CertificateStatusService statusService,
+            RabbitTemplate rabbitTemplate,
+            ObjectMapper objectMapper,
+            OcspRabbitMqProperties rabbitProperties) {
+        this(inboxRepository, statusService, rabbitTemplate, objectMapper, rabbitProperties, null);
+    }
+
+    @Autowired
+    public OutboxReconciliationService(
+            InboxEventRepository inboxRepository,
+            CertificateStatusService statusService,
+            RabbitTemplate rabbitTemplate,
+            ObjectMapper objectMapper,
+            OcspRabbitMqProperties rabbitProperties,
+            @Autowired(required = false) ReconciliationManifestStateRepository manifestStateRepository) {
+        this.inboxRepository = inboxRepository;
+        this.statusService = statusService;
+        this.rabbitTemplate = rabbitTemplate;
+        this.objectMapper = objectMapper;
+        this.rabbitProperties = rabbitProperties;
+        this.manifestStateRepository = manifestStateRepository;
+    }
 
     @RabbitListener(queues = "${ocsp.rabbitmq.reconciliation-manifest-queue}")
     public void onOutboxManifest(String payload) {
         try {
             OutboxManifestEvent manifest = objectMapper.readValue(payload, OutboxManifestEvent.class);
             latestManifestRef.set(manifest);
+            if (manifestStateRepository != null) {
+                manifestStateRepository.save(ReconciliationManifestState.builder()
+                        .id(ReconciliationManifestState.SINGLETON_ID)
+                        .manifestId(manifest.manifestId() != null ? manifest.manifestId() : "unknown")
+                        .generatedAt(manifest.generatedAt())
+                        .totalCertificates(manifest.totalCertificates())
+                        .totalOutboxEvents(manifest.totalOutboxEvents())
+                        .sentOutboxEvents(manifest.sentOutboxEvents())
+                        .pendingOutboxEvents(manifest.pendingOutboxEvents())
+                        .manifestJson(payload)
+                        .updatedAt(Instant.now())
+                        .build());
+            }
             log.debug("Received KMS Outbox manifest via RabbitMQ: id={} certs={} outboxEvents={}",
                     manifest.manifestId(), manifest.totalCertificates(), manifest.totalOutboxEvents());
         } catch (Exception e) {
@@ -59,6 +100,20 @@ public class OutboxReconciliationService {
     }
 
     public OutboxManifestEvent getLatestManifest() {
+        if (manifestStateRepository != null) {
+            try {
+                Optional<ReconciliationManifestState> stored =
+                        manifestStateRepository.findById(ReconciliationManifestState.SINGLETON_ID);
+                if (stored.isPresent() && stored.get().getManifestJson() != null) {
+                    OutboxManifestEvent parsed =
+                            objectMapper.readValue(stored.get().getManifestJson(), OutboxManifestEvent.class);
+                    latestManifestRef.set(parsed);
+                    return parsed;
+                }
+            } catch (Exception e) {
+                log.warn("Failed to load cluster-shared Outbox manifest from MariaDB: {}", e.getMessage());
+            }
+        }
         return latestManifestRef.get();
     }
 
@@ -126,7 +181,7 @@ public class OutboxReconciliationService {
         if (inboxRepository.countByProcessingStatus("FAILED") > 0) {
             return false;
         }
-        OutboxManifestEvent manifest = latestManifestRef.get();
+        OutboxManifestEvent manifest = getLatestManifest();
         if (manifest == null) {
             return true;
         }
@@ -142,7 +197,7 @@ public class OutboxReconciliationService {
     }
 
     public Map<String, Object> verifyReconciliation() {
-        OutboxManifestEvent manifest = latestManifestRef.get();
+        OutboxManifestEvent manifest = getLatestManifest();
         if (manifest == null) {
             requestManifestViaRabbitMq();
         }

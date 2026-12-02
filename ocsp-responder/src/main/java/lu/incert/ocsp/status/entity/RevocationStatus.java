@@ -33,6 +33,12 @@ public class RevocationStatus {
     @Column(name = "issuer_key_hash", nullable = false, columnDefinition = "BINARY(20)")
     private byte[] issuerKeyHash;
 
+    @Column(name = "issuer_name_hash_sha256", columnDefinition = "BINARY(32)")
+    private byte[] issuerNameHashSha256;
+
+    @Column(name = "issuer_key_hash_sha256", columnDefinition = "BINARY(32)")
+    private byte[] issuerKeyHashSha256;
+
     @Column(name = "serial_number", nullable = false, columnDefinition = "VARBINARY(64)")
     private byte[] serialNumber;
 

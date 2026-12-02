@@ -21,6 +21,13 @@ public interface RevocationStatusRepository extends JpaRepository<RevocationStat
         @Param("keyHash") byte[] issuerKeyHash,
         @Param("serial") byte[] serialNumber);
 
+    @Query("SELECT r FROM RevocationStatus r WHERE "
+         + "r.issuerNameHashSha256 = :nameHash256 AND r.issuerKeyHashSha256 = :keyHash256 AND r.serialNumber = :serial")
+    Optional<RevocationStatus> findBySha256CertId(
+        @Param("nameHash256") byte[] issuerNameHashSha256,
+        @Param("keyHash256") byte[] issuerKeyHashSha256,
+        @Param("serial") byte[] serialNumber);
+
     @Query("SELECT COUNT(r) FROM RevocationStatus r WHERE "
          + "r.issuerNameHash = :nameHash AND r.issuerKeyHash = :keyHash")
     long countByIssuerHashes(

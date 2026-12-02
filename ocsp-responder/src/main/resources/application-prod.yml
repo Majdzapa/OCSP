@@ -1,0 +1,19 @@
+# =============================================================================
+# Production Profile (application-prod.yml)
+# Hardened defaults for production PKI deployments.
+# =============================================================================
+
+security:
+  tls:
+    enabled: ${SECURITY_TLS_ENABLED:true}
+  port-isolation:
+    enabled: ${SECURITY_PORT_ISOLATION_ENABLED:true}
+    ocsp-port: ${SECURITY_PORT_ISOLATION_OCSP_PORT:${SERVER_PORT:8080}}
+    admin-port: ${SECURITY_PORT_ISOLATION_ADMIN_PORT:9090}
+
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_UI_ENABLED:false}
+

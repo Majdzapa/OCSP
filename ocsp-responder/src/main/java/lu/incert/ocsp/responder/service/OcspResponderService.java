@@ -259,10 +259,15 @@ public class OcspResponderService {
             CertificateID certId = req.getCertID();
             // Same canonical form as CertificateStatusService.parseSerial (minimal two's complement).
             byte[] serialBytes = certId.getSerialNumber().toByteArray();
-            Optional<RevocationStatus> status = statusService.findByCertId(
-                certId.getIssuerNameHash(),
-                certId.getIssuerKeyHash(),
-                serialBytes);
+            Optional<RevocationStatus> status = org.bouncycastle.asn1.oiw.OIWObjectIdentifiers.idSHA1.equals(certId.getHashAlgOID())
+                ? statusService.findByCertId(certId.getIssuerNameHash(), certId.getIssuerKeyHash(), serialBytes)
+                : statusService.findByCertId(
+                    certId.getHashAlgOID(),
+                    certId.getIssuerNameHash(),
+                    certId.getIssuerKeyHash(),
+                    serialBytes,
+                    selection.sha1IssuerNameHash(),
+                    selection.sha1IssuerKeyHash());
             builder.addResponse(certId, toBcStatus(status, now), thisUpdate, nextUpdate, null);
         }
 

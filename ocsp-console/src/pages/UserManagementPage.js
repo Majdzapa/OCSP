@@ -265,11 +265,19 @@ export const UserManagementPage = () => {
                         <Button variant="default" leftSection={<IconRefresh size={16} />} onClick={fetchAll} loading={loading}>
                             Refresh
                         </Button>
-                        <Button leftSection={<IconPlus size={16} />} onClick={() => setCreateOpen(true)} color="indigo">
-                            Create User
-                        </Button>
+                        {!isKeycloak && (
+                            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreateOpen(true)} color="indigo">
+                                Create User
+                            </Button>
+                        )}
                     </Group>
                 </Group>
+
+                {isKeycloak && (
+                    <Alert icon={<IconLock size={18} />} title="External Keycloak Identity Provider Active" color="orange" variant="light">
+                        Authentication and RBAC role claims are governed by Keycloak (stateless OIDC). Local user creation, password resets, and deletions are disabled here — use the Keycloak Admin Console for user lifecycle changes, and use this table to manage optional mTLS client certificates.
+                    </Alert>
+                )}
 
                 {error && (
                     <Alert icon={<IconAlertCircle size={18} />} title="Error" color="red" withCloseButton onClose={() => setError(null)}>
@@ -343,26 +351,30 @@ export const UserManagementPage = () => {
                                                             <IconCertificate size={16} />
                                                         </ActionIcon>
                                                     </Tooltip>
-                                                    <Tooltip label={isKeycloak ? 'Send Keycloak password reset email' : 'Reset password'}>
-                                                        <ActionIcon variant="light" color="yellow" onClick={() => openResetPassword(u)}>
-                                                            <IconKey size={16} />
-                                                        </ActionIcon>
-                                                    </Tooltip>
-                                                    <Tooltip label="Edit user">
-                                                        <ActionIcon variant="light" color="indigo" onClick={() => openEdit(u)}>
-                                                            <IconEdit size={16} />
-                                                        </ActionIcon>
-                                                    </Tooltip>
-                                                    <Tooltip label={currentUser?.username === u.username ? 'Cannot delete yourself' : 'Soft-delete user'}>
-                                                        <ActionIcon
-                                                            variant="light"
-                                                            color="red"
-                                                            disabled={saving || currentUser?.username === u.username}
-                                                            onClick={() => handleDelete(u)}
-                                                        >
-                                                            <IconTrash size={16} />
-                                                        </ActionIcon>
-                                                    </Tooltip>
+                                                    {!isKeycloak && (
+                                                        <>
+                                                            <Tooltip label="Reset password">
+                                                                <ActionIcon variant="light" color="yellow" onClick={() => openResetPassword(u)}>
+                                                                    <IconKey size={16} />
+                                                                </ActionIcon>
+                                                            </Tooltip>
+                                                            <Tooltip label="Edit user">
+                                                                <ActionIcon variant="light" color="indigo" onClick={() => openEdit(u)}>
+                                                                    <IconEdit size={16} />
+                                                                </ActionIcon>
+                                                            </Tooltip>
+                                                            <Tooltip label={currentUser?.username === u.username ? 'Cannot delete yourself' : 'Soft-delete user'}>
+                                                                <ActionIcon
+                                                                    variant="light"
+                                                                    color="red"
+                                                                    disabled={saving || currentUser?.username === u.username}
+                                                                    onClick={() => handleDelete(u)}
+                                                                >
+                                                                    <IconTrash size={16} />
+                                                                </ActionIcon>
+                                                            </Tooltip>
+                                                        </>
+                                                    )}
                                                 </Group>
                                             </Table.Td>
                                         </Table.Tr>

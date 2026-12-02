@@ -1,5 +1,6 @@
 package lu.incert.ocsp.auth.controller;
 
+import lu.incert.ocsp.auth.config.AppAuthProperties;
 import lu.incert.ocsp.shared.config.OpenApiConfig;
 import lu.incert.ocsp.auth.dto.CreateUserRequest;
 import lu.incert.ocsp.auth.dto.RoleDto;
@@ -14,7 +15,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,20 +27,41 @@ import java.util.Map;
 
 /**
  * Admin-only REST controller for managing users and RBAC role assignments.
- * Delegates to the active {@link IdentityService} strategy ({@code LocalIdentityService}
- * or {@code KeycloakIdentityService}) without inspecting {@code app.auth.mode}.
+ * In {@code KEYCLOAK} mode, local user mutations are rejected (HTTP 409) because identity and
+ * RBAC claims are managed externally in Keycloak, while read and mTLS certificate bindings remain active.
  */
 @RestController
 @RequestMapping("/api/v1/admin")
-@RequiredArgsConstructor
 @PreAuthorize("hasPermission(null, 'USER_MANAGE')")
 @Tag(name = "User Management", description = "Admin-only user and RBAC role management endpoints")
 @SecurityRequirement(name = OpenApiConfig.BASIC_AUTH_SCHEME)
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH_SCHEME)
 public class UserManagementController {
 
+    private static final String KEYCLOAK_MANAGED_ERROR =
+            "User lifecycle is managed externally in Keycloak when app.auth.mode=KEYCLOAK. Manage users and roles in the Keycloak Admin Console.";
+
     private final IdentityService identityService;
     private final UserCertificateService userCertificateService;
+    private final AppAuthProperties authProperties;
+
+    public UserManagementController(IdentityService identityService, UserCertificateService userCertificateService) {
+        this(identityService, userCertificateService, null);
+    }
+
+    @Autowired
+    public UserManagementController(
+            IdentityService identityService,
+            UserCertificateService userCertificateService,
+            @Autowired(required = false) AppAuthProperties authProperties) {
+        this.identityService = identityService;
+        this.userCertificateService = userCertificateService;
+        this.authProperties = authProperties;
+    }
+
+    private boolean isKeycloakMode() {
+        return authProperties != null && authProperties.resolvedMode().isKeycloak();
+    }
 
     public record ResetPasswordPayload(String newPassword) {}
     public record SetEnabledPayload(boolean enabled) {}
@@ -69,6 +91,9 @@ public class UserManagementController {
     })
     @PostMapping("/users")
     public ResponseEntity<?> createUser(@Valid @RequestBody CreateUserRequest request) {
+        if (isKeycloakMode()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", KEYCLOAK_MANAGED_ERROR));
+        }
         try {
             return ResponseEntity.status(HttpStatus.CREATED).body(identityService.createUser(request));
         } catch (IllegalArgumentException | IllegalStateException e) {
@@ -82,6 +107,9 @@ public class UserManagementController {
             @PathVariable String id,
             @Valid @RequestBody UpdateUserRequest request,
             Authentication auth) {
+        if (isKeycloakMode()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", KEYCLOAK_MANAGED_ERROR));
+        }
         try {
             String actingUsername = auth != null ? auth.getName() : "";
             return ResponseEntity.ok(identityService.updateUser(id, request, actingUsername));
@@ -96,6 +124,9 @@ public class UserManagementController {
             @PathVariable String id,
             @RequestBody SetEnabledPayload payload,
             Authentication auth) {
+        if (isKeycloakMode()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", KEYCLOAK_MANAGED_ERROR));
+        }
         try {
             String actingUsername = auth != null ? auth.getName() : "";
             return ResponseEntity.ok(identityService.setEnabled(id, payload.enabled(), actingUsername));
@@ -109,6 +140,9 @@ public class UserManagementController {
     public ResponseEntity<?> resetPassword(
             @PathVariable String id,
             @RequestBody(required = false) ResetPasswordPayload payload) {
+        if (isKeycloakMode()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", KEYCLOAK_MANAGED_ERROR));
+        }
         try {
             identityService.resetPassword(id, payload != null ? payload.newPassword() : null);
             return ResponseEntity.ok(Map.of("status", "PASSWORD_RESET_INITIATED"));
@@ -161,6 +195,9 @@ public class UserManagementController {
             @PathVariable String id,
             @RequestParam(value = "anonymizeGdpr", defaultValue = "false") boolean anonymizeGdpr,
             Authentication auth) {
+        if (isKeycloakMode()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", KEYCLOAK_MANAGED_ERROR));
+        }
         try {
             String actingUsername = auth != null ? auth.getName() : "";
             identityService.deleteUser(id, anonymizeGdpr, actingUsername);

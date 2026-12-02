@@ -149,5 +149,42 @@ class CertificateStatusServiceTest {
     void parseSerial_highBitClear_dropsRedundantLeadingZero() {
         assertThat(CertificateStatusService.parseSerial("007f01")).isEqualTo(new byte[]{0x7f, 0x01});
     }
+
+    @Test
+    void findByCertIdWithSha256UsesNativeColumnsThenFallsBackToSha1() {
+        byte[] sha256Name = new byte[32];
+        byte[] sha256Key = new byte[32];
+        sha256Name[0] = 0x2a;
+        sha256Key[0] = 0x2b;
+        byte[] sha1Name = new byte[20];
+        byte[] sha1Key = new byte[20];
+        sha1Name[0] = 0x1a;
+        sha1Key[0] = 0x1b;
+        byte[] serial = new byte[]{0x05};
+
+        RevocationStatus nativeMatch = RevocationStatus.builder()
+                .issuerNameHash(sha1Name)
+                .issuerKeyHash(sha1Key)
+                .issuerNameHashSha256(sha256Name)
+                .issuerKeyHashSha256(sha256Key)
+                .serialNumber(serial)
+                .status(CertificateStatus.GOOD)
+                .sequence(1L)
+                .build();
+
+        when(repository.findBySha256CertId(sha256Name, sha256Key, serial)).thenReturn(Optional.of(nativeMatch));
+        Optional<RevocationStatus> foundNative = service.findByCertId(
+                org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_sha256,
+                sha256Name, sha256Key, serial, sha1Name, sha1Key);
+        assertThat(foundNative).contains(nativeMatch);
+        verify(repository, never()).findByCertId(sha1Name, sha1Key, serial);
+
+        when(repository.findBySha256CertId(sha256Name, sha256Key, serial)).thenReturn(Optional.empty());
+        when(repository.findByCertId(sha1Name, sha1Key, serial)).thenReturn(Optional.of(nativeMatch));
+        Optional<RevocationStatus> foundFallback = service.findByCertId(
+                org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_sha256,
+                sha256Name, sha256Key, serial, sha1Name, sha1Key);
+        assertThat(foundFallback).contains(nativeMatch);
+    }
 }
 

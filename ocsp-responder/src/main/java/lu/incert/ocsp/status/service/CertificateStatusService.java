@@ -10,6 +10,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
+import org.bouncycastle.asn1.oiw.OIWObjectIdentifiers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -51,13 +54,39 @@ public class CertificateStatusService {
 
     @Transactional(readOnly = true)
     public Optional<RevocationStatus> findByCertId(byte[] issuerNameHash, byte[] issuerKeyHash, byte[] serialNumber) {
+        return findByCertId(OIWObjectIdentifiers.idSHA1, issuerNameHash, issuerKeyHash, serialNumber, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<RevocationStatus> findByCertId(
+            ASN1ObjectIdentifier hashAlgOid,
+            byte[] issuerNameHash,
+            byte[] issuerKeyHash,
+            byte[] serialNumber,
+            byte[] fallbackSha1NameHash,
+            byte[] fallbackSha1KeyHash) {
         Observation obs = Observation.createNotStarted("ocsp.status.lookup", observationRegistry);
         if (serialNumber != null && serialNumber.length > 0) {
             obs.highCardinalityKeyValue("ocsp.cert.serial_hex", HexFormat.of().formatHex(serialNumber));
         }
         obs.start();
         try (Observation.Scope ignored = obs.openScope()) {
-            Optional<RevocationStatus> found = repository.findByCertId(issuerNameHash, issuerKeyHash, serialNumber);
+            Optional<RevocationStatus> found;
+            if (OIWObjectIdentifiers.idSHA1.equals(hashAlgOid)
+                    || (issuerNameHash != null && issuerNameHash.length == 20)) {
+                found = repository.findByCertId(issuerNameHash, issuerKeyHash, serialNumber);
+            } else if (NISTObjectIdentifiers.id_sha256.equals(hashAlgOid)
+                    && issuerNameHash != null && issuerNameHash.length == 32
+                    && issuerKeyHash != null && issuerKeyHash.length == 32) {
+                found = repository.findBySha256CertId(issuerNameHash, issuerKeyHash, serialNumber);
+                if (found.isEmpty() && fallbackSha1NameHash != null && fallbackSha1KeyHash != null) {
+                    found = repository.findByCertId(fallbackSha1NameHash, fallbackSha1KeyHash, serialNumber);
+                }
+            } else if (fallbackSha1NameHash != null && fallbackSha1KeyHash != null) {
+                found = repository.findByCertId(fallbackSha1NameHash, fallbackSha1KeyHash, serialNumber);
+            } else {
+                found = Optional.empty();
+            }
             String verdict = found.map(r -> r.getStatus() != null ? r.getStatus().name() : "UNKNOWN").orElse("UNKNOWN");
             obs.lowCardinalityKeyValue("ocsp.cert.status", verdict);
             return found;
