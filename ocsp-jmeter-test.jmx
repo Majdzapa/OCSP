@@ -1,0 +1,637 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Incert OCSP Responder — Standalone RFC 6960 Test Plan" enabled="true">
+      <stringProp name="TestPlan.comments">Self-contained RFC 6960 OCSP test plan (zero external JARs or scripts required). Edit User Defined Variables below (HOST, PORT, PROTOCOL, ISSUER_NAME_HASH_HEX, ISSUER_KEY_HASH_HEX, serials) and press Start.</stringProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.tearDown_on_shutdown">true</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables" enabled="true">
+        <collectionProp name="Arguments.arguments">
+          <elementProp name="PROTOCOL" elementType="Argument">
+            <stringProp name="Argument.name">PROTOCOL</stringProp>
+            <stringProp name="Argument.value">http</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="HOST" elementType="Argument">
+            <stringProp name="Argument.name">HOST</stringProp>
+            <stringProp name="Argument.value">localhost</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="PORT" elementType="Argument">
+            <stringProp name="Argument.name">PORT</stringProp>
+            <stringProp name="Argument.value">8080</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="ISSUER_NAME_HASH_HEX" elementType="Argument">
+            <stringProp name="Argument.name">ISSUER_NAME_HASH_HEX</stringProp>
+            <stringProp name="Argument.value">0000000000000000000000000000000000000000</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="ISSUER_KEY_HASH_HEX" elementType="Argument">
+            <stringProp name="Argument.name">ISSUER_KEY_HASH_HEX</stringProp>
+            <stringProp name="Argument.value">0000000000000000000000000000000000000000</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="GOOD_SERIAL_HEX" elementType="Argument">
+            <stringProp name="Argument.name">GOOD_SERIAL_HEX</stringProp>
+            <stringProp name="Argument.value">57e5500000000001</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="REVOKED_SERIAL_HEX" elementType="Argument">
+            <stringProp name="Argument.name">REVOKED_SERIAL_HEX</stringProp>
+            <stringProp name="Argument.value">57e5500000000007</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="UNKNOWN_SERIAL_HEX" elementType="Argument">
+            <stringProp name="Argument.name">UNKNOWN_SERIAL_HEX</stringProp>
+            <stringProp name="Argument.value">deadbeef00000001</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="INCLUDE_NONCE" elementType="Argument">
+            <stringProp name="Argument.name">INCLUDE_NONCE</stringProp>
+            <stringProp name="Argument.value">true</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="POST_THREADS" elementType="Argument">
+            <stringProp name="Argument.name">POST_THREADS</stringProp>
+            <stringProp name="Argument.value">25</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="GET_THREADS" elementType="Argument">
+            <stringProp name="Argument.name">GET_THREADS</stringProp>
+            <stringProp name="Argument.value">10</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="RAMP_UP_SEC" elementType="Argument">
+            <stringProp name="Argument.name">RAMP_UP_SEC</stringProp>
+            <stringProp name="Argument.value">5</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="LOOPS" elementType="Argument">
+            <stringProp name="Argument.name">LOOPS</stringProp>
+            <stringProp name="Argument.value">100</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+        </collectionProp>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+      <!-- HTTP Defaults -->
+      <ConfigTestElement guiclass="HttpDefaultsGui" testclass="ConfigTestElement" testname="OCSP Responder HTTP Defaults" enabled="true">
+        <stringProp name="HTTPSampler.connect_timeout">5000</stringProp>
+        <stringProp name="HTTPSampler.response_timeout">15000</stringProp>
+        <stringProp name="HTTPSampler.domain">${HOST}</stringProp>
+        <stringProp name="HTTPSampler.port">${PORT}</stringProp>
+        <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
+        <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+          <collectionProp name="Arguments.arguments"/>
+        </elementProp>
+        <stringProp name="HTTPSampler.implementation">HttpClient4</stringProp>
+      </ConfigTestElement>
+      <hashTree/>
+
+      <!-- ===================================================================== -->
+      <!-- THREAD GROUP 1: Readiness Check (GET /ocsp/health)                    -->
+      <!-- ===================================================================== -->
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="1. Health Check (GET /ocsp/health)" enabled="true">
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">1</stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="GET /ocsp/health" enabled="true">
+          <stringProp name="HTTPSampler.path">/ocsp/health</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <stringProp name="HTTPSampler.method">GET</stringProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">false</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+            <collectionProp name="Arguments.arguments"/>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Assert HTTP 200 READY" enabled="true">
+            <collectionProp name="Asserion.test_strings">
+              <stringProp name="49586">200</stringProp>
+            </collectionProp>
+            <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+            <boolProp name="Assertion.assume_success">false</boolProp>
+            <intProp name="Assertion.test_type">8</intProp>
+          </ResponseAssertion>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+
+      <!-- ===================================================================== -->
+      <!-- THREAD GROUP 2: RFC 6960 Binary DER POST /ocsp                        -->
+      <!-- ===================================================================== -->
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="2. OCSP POST /ocsp (Binary DER + Nonce)" enabled="true">
+        <stringProp name="ThreadGroup.num_threads">${POST_THREADS}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">${RAMP_UP_SEC}</stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <stringProp name="LoopController.loops">${LOOPS}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="RFC 6960 POST Headers" enabled="true">
+          <collectionProp name="HeaderManager.headers">
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">Content-Type</stringProp>
+              <stringProp name="Header.value">application/ocsp-request</stringProp>
+            </elementProp>
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">Accept</stringProp>
+              <stringProp name="Header.value">application/ocsp-response</stringProp>
+            </elementProp>
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">X-Correlation-Id</stringProp>
+              <stringProp name="Header.value">jmeter-post-${__UUID}</stringProp>
+            </elementProp>
+          </collectionProp>
+        </HeaderManager>
+        <hashTree/>
+
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST /ocsp [${targetBucket}]" enabled="true">
+          <stringProp name="HTTPSampler.path">/ocsp</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <elementProp name="HTTPsampler.Files" elementType="HTTPFileArgs">
+            <collectionProp name="HTTPFileArgs.files">
+              <elementProp name="${ocspReqFilePath}" elementType="HTTPFileArg">
+                <stringProp name="File.mimetype">application/ocsp-request</stringProp>
+                <stringProp name="File.path">${ocspReqFilePath}</stringProp>
+                <stringProp name="File.paramname"></stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+          <boolProp name="HTTPSampler.postBodyRaw">false</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+            <collectionProp name="Arguments.arguments"/>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Build Pure-DER OCSPRequest (Zero External JARs)" enabled="true">
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="script">import java.io.ByteArrayOutputStream
+import java.math.BigInteger
+import java.nio.file.Files
+import java.nio.file.Paths
+import java.security.SecureRandom
+import java.util.concurrent.ThreadLocalRandom
+
+def hexToBytes = { String h -&gt;
+    String s = h.replaceAll('[^0-9a-fA-F]', '')
+    if (s.length() % 2 != 0) s = '0' + s
+    byte[] out = new byte[s.length() / 2]
+    for (int i = 0; i &lt; out.length; i++) {
+        out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16)
+    }
+    return out
+}
+
+def tlv = { int tag, byte[] content -&gt;
+    ByteArrayOutputStream baos = new ByteArrayOutputStream()
+    baos.write(tag)
+    int len = content.length
+    if (len &lt; 128) {
+        baos.write(len)
+    } else if (len &lt; 256) {
+        baos.write(0x81)
+        baos.write(len)
+    } else {
+        baos.write(0x82)
+        baos.write((len &gt;&gt; 8) &amp; 0xFF)
+        baos.write(len &amp; 0xFF)
+    }
+    baos.write(content)
+    return baos.toByteArray()
+}
+
+def concat = { byte[]... parts -&gt;
+    ByteArrayOutputStream baos = new ByteArrayOutputStream()
+    for (byte[] p : parts) baos.write(p)
+    return baos.toByteArray()
+}
+
+// 70% GOOD / 20% REVOKED / 10% UNKNOWN traffic mix
+int r = ThreadLocalRandom.current().nextInt(10)
+String serialHex
+String bucket
+if (r &lt; 7) {
+    serialHex = vars.get('GOOD_SERIAL_HEX')
+    bucket = 'GOOD'
+} else if (r &lt; 9) {
+    serialHex = vars.get('REVOKED_SERIAL_HEX')
+    bucket = 'REVOKED'
+} else {
+    serialHex = vars.get('UNKNOWN_SERIAL_HEX')
+    bucket = 'UNKNOWN'
+}
+vars.put('targetBucket', bucket)
+
+byte[] sha1AlgId = hexToBytes('300906052b0e03021a0500')
+byte[] issuerNameHash = tlv(0x04, hexToBytes(vars.get('ISSUER_NAME_HASH_HEX')))
+byte[] issuerKeyHash  = tlv(0x04, hexToBytes(vars.get('ISSUER_KEY_HASH_HEX')))
+byte[] serialDer      = tlv(0x02, new BigInteger(serialHex.trim(), 16).toByteArray())
+
+byte[] certId      = tlv(0x30, concat(sha1AlgId, issuerNameHash, issuerKeyHash, serialDer))
+byte[] request     = tlv(0x30, certId)
+byte[] requestList = tlv(0x30, request)
+
+byte[] tbsBody
+if ('true'.equalsIgnoreCase(vars.get('INCLUDE_NONCE'))) {
+    byte[] nonceBytes = new byte[16]
+    new SecureRandom().nextBytes(nonceBytes)
+    byte[] nonceOid = hexToBytes('06092b0601050507300102')
+    byte[] extnVal  = tlv(0x04, tlv(0x04, nonceBytes))
+    byte[] ext      = tlv(0x30, concat(nonceOid, extnVal))
+    byte[] exts     = tlv(0x30, ext)
+    byte[] reqExts  = tlv(0xA2, exts)
+    tbsBody = concat(requestList, reqExts)
+    vars.putObject('expectedNonceBytes', nonceBytes)
+} else {
+    tbsBody = requestList
+    vars.remove('expectedNonceBytes')
+}
+
+byte[] ocspReqDer = tlv(0x30, tlv(0x30, tbsBody))
+
+String tmpDir = System.getProperty('java.io.tmpdir')
+String filePath = Paths.get(tmpDir, "jmeter-ocsp-req-${Thread.currentThread().getId()}.der").toString()
+Files.write(Paths.get(filePath), ocspReqDer)
+vars.put('ocspReqFilePath', filePath)
+</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+
+          <JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Verify RFC 6960 OCSPResp SUCCESSFUL + Nonce" enabled="true">
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="script">if ('200' != prev.getResponseCode()) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage("Expected HTTP 200, got ${prev.getResponseCode()}")
+    return
+}
+byte[] b = prev.getResponseData()
+if (b == null || b.length &lt; 5 || (b[0] &amp; 0xFF) != 0x30) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage('Response is not a valid ASN.1 DER OCSPResponse')
+    return
+}
+int pos = 2
+if ((b[1] &amp; 0x80) != 0) {
+    pos += (b[1] &amp; 0x7F)
+}
+if (pos + 2 &gt;= b.length || (b[pos] &amp; 0xFF) != 0x0A || (b[pos + 1] &amp; 0xFF) != 0x01) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage('Missing OCSPResponseStatus ENUMERATED tag')
+    return
+}
+int status = b[pos + 2] &amp; 0xFF
+if (status != 0) {
+    def names = [0:'SUCCESSFUL', 1:'MALFORMED_REQUEST', 2:'INTERNAL_ERROR', 3:'TRY_LATER', 5:'SIG_REQUIRED', 6:'UNAUTHORIZED']
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage("OCSPResponseStatus = ${status} (${names[status] ?: 'UNKNOWN'}). Check ISSUER_NAME_HASH_HEX / ISSUER_KEY_HASH_HEX and active signer.")
+    return
+}
+
+byte[] expectedNonce = (byte[]) vars.getObject('expectedNonceBytes')
+if (expectedNonce != null) {
+    boolean found = false
+    outer:
+    for (int i = 0; i &lt;= b.length - expectedNonce.length; i++) {
+        for (int j = 0; j &lt; expectedNonce.length; j++) {
+            if (b[i + j] != expectedNonce[j]) continue outer
+        }
+        found = true
+        break
+    }
+    if (!found) {
+        AssertionResult.setFailure(true)
+        AssertionResult.setFailureMessage('Request included Nonce, but it was not echoed in BasicOCSPResponse')
+    }
+}
+</stringProp>
+          </JSR223Assertion>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+
+      <!-- ===================================================================== -->
+      <!-- THREAD GROUP 3: RFC 6960 GET /ocsp/{base64url}                        -->
+      <!-- ===================================================================== -->
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="3. OCSP GET /ocsp/{base64url} (Base64URL + Nonce)" enabled="true">
+        <stringProp name="ThreadGroup.num_threads">${GET_THREADS}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">${RAMP_UP_SEC}</stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <stringProp name="LoopController.loops">${LOOPS}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="RFC 6960 GET Headers" enabled="true">
+          <collectionProp name="HeaderManager.headers">
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">Accept</stringProp>
+              <stringProp name="Header.value">application/ocsp-response</stringProp>
+            </elementProp>
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">X-Correlation-Id</stringProp>
+              <stringProp name="Header.value">jmeter-get-${__UUID}</stringProp>
+            </elementProp>
+          </collectionProp>
+        </HeaderManager>
+        <hashTree/>
+
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="GET /ocsp/{b64} [${targetBucket}]" enabled="true">
+          <stringProp name="HTTPSampler.path">/ocsp/${ocspReqBase64Url}</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <stringProp name="HTTPSampler.method">GET</stringProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">false</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+            <collectionProp name="Arguments.arguments"/>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Build Base64URL OCSPRequest" enabled="true">
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="script">import java.io.ByteArrayOutputStream
+import java.math.BigInteger
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.concurrent.ThreadLocalRandom
+
+def hexToBytes = { String h -&gt;
+    String s = h.replaceAll('[^0-9a-fA-F]', '')
+    if (s.length() % 2 != 0) s = '0' + s
+    byte[] out = new byte[s.length() / 2]
+    for (int i = 0; i &lt; out.length; i++) {
+        out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16)
+    }
+    return out
+}
+
+def tlv = { int tag, byte[] content -&gt;
+    ByteArrayOutputStream baos = new ByteArrayOutputStream()
+    baos.write(tag)
+    int len = content.length
+    if (len &lt; 128) {
+        baos.write(len)
+    } else if (len &lt; 256) {
+        baos.write(0x81)
+        baos.write(len)
+    } else {
+        baos.write(0x82)
+        baos.write((len &gt;&gt; 8) &amp; 0xFF)
+        baos.write(len &amp; 0xFF)
+    }
+    baos.write(content)
+    return baos.toByteArray()
+}
+
+def concat = { byte[]... parts -&gt;
+    ByteArrayOutputStream baos = new ByteArrayOutputStream()
+    for (byte[] p : parts) baos.write(p)
+    return baos.toByteArray()
+}
+
+int r = ThreadLocalRandom.current().nextInt(10)
+String serialHex
+String bucket
+if (r &lt; 7) {
+    serialHex = vars.get('GOOD_SERIAL_HEX')
+    bucket = 'GOOD'
+} else if (r &lt; 9) {
+    serialHex = vars.get('REVOKED_SERIAL_HEX')
+    bucket = 'REVOKED'
+} else {
+    serialHex = vars.get('UNKNOWN_SERIAL_HEX')
+    bucket = 'UNKNOWN'
+}
+vars.put('targetBucket', bucket)
+
+byte[] sha1AlgId = hexToBytes('300906052b0e03021a0500')
+byte[] issuerNameHash = tlv(0x04, hexToBytes(vars.get('ISSUER_NAME_HASH_HEX')))
+byte[] issuerKeyHash  = tlv(0x04, hexToBytes(vars.get('ISSUER_KEY_HASH_HEX')))
+byte[] serialDer      = tlv(0x02, new BigInteger(serialHex.trim(), 16).toByteArray())
+
+byte[] certId      = tlv(0x30, concat(sha1AlgId, issuerNameHash, issuerKeyHash, serialDer))
+byte[] request     = tlv(0x30, certId)
+byte[] requestList = tlv(0x30, request)
+
+byte[] tbsBody
+if ('true'.equalsIgnoreCase(vars.get('INCLUDE_NONCE'))) {
+    byte[] nonceBytes = new byte[16]
+    new SecureRandom().nextBytes(nonceBytes)
+    byte[] nonceOid = hexToBytes('06092b0601050507300102')
+    byte[] extnVal  = tlv(0x04, tlv(0x04, nonceBytes))
+    byte[] ext      = tlv(0x30, concat(nonceOid, extnVal))
+    byte[] exts     = tlv(0x30, ext)
+    byte[] reqExts  = tlv(0xA2, exts)
+    tbsBody = concat(requestList, reqExts)
+    vars.putObject('expectedNonceBytes', nonceBytes)
+} else {
+    tbsBody = requestList
+    vars.remove('expectedNonceBytes')
+}
+
+byte[] ocspReqDer = tlv(0x30, tlv(0x30, tbsBody))
+vars.put('ocspReqBase64Url', Base64.getUrlEncoder().withoutPadding().encodeToString(ocspReqDer))
+</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+
+          <JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Verify RFC 6960 OCSPResp SUCCESSFUL + Nonce" enabled="true">
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="script">if ('200' != prev.getResponseCode()) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage("Expected HTTP 200, got ${prev.getResponseCode()}")
+    return
+}
+byte[] b = prev.getResponseData()
+if (b == null || b.length &lt; 5 || (b[0] &amp; 0xFF) != 0x30) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage('Response is not a valid ASN.1 DER OCSPResponse')
+    return
+}
+int pos = 2
+if ((b[1] &amp; 0x80) != 0) {
+    pos += (b[1] &amp; 0x7F)
+}
+if (pos + 2 &gt;= b.length || (b[pos] &amp; 0xFF) != 0x0A || (b[pos + 1] &amp; 0xFF) != 0x01) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage('Missing OCSPResponseStatus ENUMERATED tag')
+    return
+}
+int status = b[pos + 2] &amp; 0xFF
+if (status != 0) {
+    def names = [0:'SUCCESSFUL', 1:'MALFORMED_REQUEST', 2:'INTERNAL_ERROR', 3:'TRY_LATER', 5:'SIG_REQUIRED', 6:'UNAUTHORIZED']
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage("OCSPResponseStatus = ${status} (${names[status] ?: 'UNKNOWN'}). Check ISSUER_NAME_HASH_HEX / ISSUER_KEY_HASH_HEX and active signer.")
+    return
+}
+
+byte[] expectedNonce = (byte[]) vars.getObject('expectedNonceBytes')
+if (expectedNonce != null) {
+    boolean found = false
+    outer:
+    for (int i = 0; i &lt;= b.length - expectedNonce.length; i++) {
+        for (int j = 0; j &lt; expectedNonce.length; j++) {
+            if (b[i + j] != expectedNonce[j]) continue outer
+        }
+        found = true
+        break
+    }
+    if (!found) {
+        AssertionResult.setFailure(true)
+        AssertionResult.setFailureMessage('Request included Nonce, but it was not echoed in BasicOCSPResponse')
+    }
+}
+</stringProp>
+          </JSR223Assertion>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+
+      <!-- Built-in GUI Listeners -->
+      <ResultCollector guiclass="SummaryReport" testclass="ResultCollector" testname="Summary Report" enabled="true">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <objProp>
+          <name>saveConfig</name>
+          <value class="SampleSaveConfiguration">
+            <time>true</time>
+            <latency>true</latency>
+            <timestamp>true</timestamp>
+            <success>true</success>
+            <label>true</label>
+            <code>true</code>
+            <message>true</message>
+            <threadName>true</threadName>
+            <dataType>true</dataType>
+            <encoding>false</encoding>
+            <assertions>true</assertions>
+            <subresults>true</subresults>
+            <responseData>false</responseData>
+            <samplerData>false</samplerData>
+            <xml>false</xml>
+            <fieldNames>true</fieldNames>
+            <responseHeaders>false</responseHeaders>
+            <requestHeaders>false</requestHeaders>
+            <responseDataOnError>false</responseDataOnError>
+            <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+            <assertionsResultsToSave>0</assertionsResultsToSave>
+            <bytes>true</bytes>
+            <sentBytes>true</sentBytes>
+            <url>true</url>
+            <threadCounts>true</threadCounts>
+            <idleTime>true</idleTime>
+            <connectTime>true</connectTime>
+          </value>
+        </objProp>
+        <stringProp name="filename"></stringProp>
+      </ResultCollector>
+      <hashTree/>
+
+      <ResultCollector guiclass="StatVisualizer" testclass="ResultCollector" testname="Aggregate Report" enabled="true">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <objProp>
+          <name>saveConfig</name>
+          <value class="SampleSaveConfiguration">
+            <time>true</time>
+            <latency>true</latency>
+            <timestamp>true</timestamp>
+            <success>true</success>
+            <label>true</label>
+            <code>true</code>
+            <message>true</message>
+            <threadName>true</threadName>
+            <dataType>true</dataType>
+            <encoding>false</encoding>
+            <assertions>true</assertions>
+            <subresults>true</subresults>
+            <responseData>false</responseData>
+            <samplerData>false</samplerData>
+            <xml>false</xml>
+            <fieldNames>true</fieldNames>
+            <responseHeaders>false</responseHeaders>
+            <requestHeaders>false</requestHeaders>
+            <responseDataOnError>false</responseDataOnError>
+            <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+            <assertionsResultsToSave>0</assertionsResultsToSave>
+            <bytes>true</bytes>
+            <sentBytes>true</sentBytes>
+            <url>true</url>
+            <threadCounts>true</threadCounts>
+            <idleTime>true</idleTime>
+            <connectTime>true</connectTime>
+          </value>
+        </objProp>
+        <stringProp name="filename"></stringProp>
+      </ResultCollector>
+      <hashTree/>
+
+      <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector" testname="View Results Tree (Errors Only)" enabled="true">
+        <boolProp name="ResultCollector.error_logging">true</boolProp>
+        <objProp>
+          <name>saveConfig</name>
+          <value class="SampleSaveConfiguration">
+            <time>true</time>
+            <latency>true</latency>
+            <timestamp>true</timestamp>
+            <success>true</success>
+            <label>true</label>
+            <code>true</code>
+            <message>true</message>
+            <threadName>true</threadName>
+            <dataType>true</dataType>
+            <encoding>false</encoding>
+            <assertions>true</assertions>
+            <subresults>true</subresults>
+            <responseData>false</responseData>
+            <samplerData>false</samplerData>
+            <xml>false</xml>
+            <fieldNames>true</fieldNames>
+            <responseHeaders>false</responseHeaders>
+            <requestHeaders>false</requestHeaders>
+            <responseDataOnError>false</responseDataOnError>
+            <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+            <assertionsResultsToSave>0</assertionsResultsToSave>
+            <bytes>true</bytes>
+            <sentBytes>true</sentBytes>
+            <url>true</url>
+            <threadCounts>true</threadCounts>
+            <idleTime>true</idleTime>
+            <connectTime>true</connectTime>
+          </value>
+        </objProp>
+        <stringProp name="filename"></stringProp>
+      </ResultCollector>
+      <hashTree/>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
+
