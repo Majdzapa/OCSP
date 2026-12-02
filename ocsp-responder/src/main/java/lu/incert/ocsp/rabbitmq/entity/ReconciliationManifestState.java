@@ -25,10 +25,10 @@ import java.time.Instant;
 @Builder
 public class ReconciliationManifestState {
 
-    public static final short SINGLETON_ID = 1;
+    public static final byte SINGLETON_ID = 1;
 
     @Id
-    private Short id;
+    private Byte id;
 
     @Column(name = "manifest_id", nullable = false, length = 128)
     private String manifestId;
