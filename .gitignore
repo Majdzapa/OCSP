@@ -50,9 +50,5 @@ mariadb-data/
 *.log
 logs/
 
-# JMeter runtime work & HTML report outputs
-perf/jmeter/work/
-perf/jmeter/results/
-
 # Graphify generated knowledge graph outputs
 graphify-out/
