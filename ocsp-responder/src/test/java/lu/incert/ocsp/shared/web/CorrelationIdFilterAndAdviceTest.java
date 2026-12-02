@@ -94,5 +94,21 @@ class CorrelationIdFilterAndAdviceTest {
         assertThat(response.getHeader("X-Correlation-Id")).isEqualTo("otel-corr-777");
         assertThat(response.getHeader("X-Trace-Id")).isEqualTo("4bf92f3577b34da6a3ce929d0e0e4736");
     }
+
+    @Test
+    void noResourceFoundReturnsNoContentForFaviconAndNotFoundForOtherPaths() {
+        MockHttpServletRequest faviconReq = new MockHttpServletRequest("GET", "/favicon.ico");
+        var faviconEx = new org.springframework.web.servlet.resource.NoResourceFoundException(
+                org.springframework.http.HttpMethod.GET, "/favicon.ico", "favicon.ico");
+        ResponseEntity<Map<String, Object>> faviconResp = advice.handleNoResourceFound(faviconEx, faviconReq);
+        assertThat(faviconResp.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        MockHttpServletRequest missingReq = new MockHttpServletRequest("GET", "/nonexistent.js");
+        var missingEx = new org.springframework.web.servlet.resource.NoResourceFoundException(
+                org.springframework.http.HttpMethod.GET, "/nonexistent.js", "nonexistent.js");
+        ResponseEntity<Map<String, Object>> missingResp = advice.handleNoResourceFound(missingEx, missingReq);
+        assertThat(missingResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(missingResp.getBody()).containsEntry("status", 404);
+    }
 }
 
