@@ -461,32 +461,36 @@ export const UserManagementPage = () => {
                     ) : userCerts.length === 0 ? (
                         <Text size="sm" c="dimmed">No certificates assigned to this user.</Text>
                     ) : (
-                        <Table striped withTableBorder>
-                            <Table.Thead>
-                                <Table.Tr>
-                                    <Table.Th>Serial (Hex)</Table.Th>
-                                    <Table.Th>Subject DN</Table.Th>
-                                    <Table.Th>SHA-256 Fingerprint</Table.Th>
-                                    <Table.Th>Expires</Table.Th>
-                                    <Table.Th />
-                                </Table.Tr>
-                            </Table.Thead>
-                            <Table.Tbody>
-                                {userCerts.map((c) => (
-                                    <Table.Tr key={c.id}>
-                                        <Table.Td><code>{c.serialNumberHex}</code></Table.Td>
-                                        <Table.Td><Text size="xs">{c.subjectDn}</Text></Table.Td>
-                                        <Table.Td><Text size="xs" truncate maw={160} title={c.fingerprintSha256}><code>{c.fingerprintSha256}</code></Text></Table.Td>
-                                        <Table.Td><Text size="xs">{c.notAfter ? new Date(c.notAfter).toLocaleDateString() : '—'}</Text></Table.Td>
-                                        <Table.Td>
-                                            <ActionIcon color="red" variant="light" onClick={() => handleRemoveCertificate(c.id)} disabled={saving}>
-                                                <IconTrash size={14} />
-                                            </ActionIcon>
-                                        </Table.Td>
+                        <Table.ScrollContainer minWidth={560}>
+                            <Table striped withTableBorder>
+                                <Table.Thead>
+                                    <Table.Tr>
+                                        <Table.Th>Serial (Hex)</Table.Th>
+                                        <Table.Th>Subject DN</Table.Th>
+                                        <Table.Th>SHA-256 Fingerprint</Table.Th>
+                                        <Table.Th>Expires</Table.Th>
+                                        <Table.Th />
                                     </Table.Tr>
-                                ))}
-                            </Table.Tbody>
-                        </Table>
+                                </Table.Thead>
+                                <Table.Tbody>
+                                    {userCerts.map((c) => (
+                                        <Table.Tr key={c.id}>
+                                            <Table.Td><code>{c.serialNumberHex}</code></Table.Td>
+                                            <Table.Td><Text size="xs">{c.subjectDn}</Text></Table.Td>
+                                            <Table.Td><Text size="xs" truncate maw={160} title={c.fingerprintSha256}><code>{c.fingerprintSha256}</code></Text></Table.Td>
+                                            <Table.Td><Text size="xs">{c.notAfter ? new Date(c.notAfter).toLocaleDateString() : '—'}</Text></Table.Td>
+                                            <Table.Td>
+                                                <Tooltip label="Remove user mTLS certificate" withArrow events={{ hover: true, focus: true, touch: true }}>
+                                                    <ActionIcon color="red" variant="light" aria-label="Remove user mTLS certificate" onClick={() => handleRemoveCertificate(c.id)} disabled={saving}>
+                                                        <IconTrash size={14} />
+                                                    </ActionIcon>
+                                                </Tooltip>
+                                            </Table.Td>
+                                        </Table.Tr>
+                                    ))}
+                                </Table.Tbody>
+                            </Table>
+                        </Table.ScrollContainer>
                     )}
                     <form onSubmit={handleAssignCertificate}>
                         <Stack gap="sm">

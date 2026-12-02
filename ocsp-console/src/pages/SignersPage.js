@@ -80,6 +80,8 @@ import {
     checkSigningAlgorithm,
 } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { InfoTooltip, ActionTooltip } from '../components/InfoTooltip';
+import { KeyStatusBadge, SignerStatusBadge } from '../components/StatusBadges';
 
 function downloadTextFile(content, filename) {
     const blob = new Blob([content], { type: 'application/x-pem-file' });
@@ -102,34 +104,6 @@ function generateUuid() {
         const v = c === 'x' ? r : (r & 0x3) | 0x8;
         return v.toString(16);
     });
-}
-
-function KeyStatusBadge({ status }) {
-    if (status === 'ACTIVE') {
-        return <Badge color="green" variant="filled" size="sm">ACTIVE</Badge>;
-    }
-    if (status === 'READY') {
-        return <Badge color="teal" variant="light" size="sm">READY</Badge>;
-    }
-    if (status === 'CSR_PENDING') {
-        return <Badge color="cyan" variant="outline" size="sm">CSR PENDING</Badge>;
-    }
-    if (status === 'INACTIVE') {
-        return <Badge color="gray" variant="light" size="sm">STANDBY</Badge>;
-    }
-    if (status === 'EXPIRED') {
-        return <Badge color="red" variant="filled" size="sm">EXPIRED</Badge>;
-    }
-    return <Badge color="orange" variant="outline" size="sm">UNAVAILABLE</Badge>;
-}
-
-function SignerStatusBadge({ status }) {
-    if (status === 'ACTIVE') return <Badge color="green" variant="filled" size="sm">ACTIVE</Badge>;
-    if (status === 'TOKEN_LOCKED') return <Badge color="orange" variant="filled" size="sm">TOKEN DEACTIVATED</Badge>;
-    if (status === 'CERT_IMPORTED') return <Badge color="teal" variant="light" size="sm">CERT IMPORTED</Badge>;
-    if (status === 'CSR_GENERATED') return <Badge color="cyan" variant="light" size="sm">CSR READY</Badge>;
-    if (status === 'EXPIRED') return <Badge color="red" variant="filled" size="sm">EXPIRED</Badge>;
-    return <Badge color="gray" variant="light" size="sm">{status || 'DRAFT'}</Badge>;
 }
 
 export const SignersPage = () => {
@@ -960,7 +934,17 @@ export const SignersPage = () => {
                                                                     </Text>
                                                                     <Group gap={5}>
                                                                         <Text size="10px" c="dimmed">{s.signatureAlgorithm}</Text>
-                                                                        {s.prehashInJvm && <Badge size="xs" color="violet" variant="light">PREHASH JVM</Badge>}
+                                                                        {s.prehashInJvm && (
+                                                                            <Tooltip
+                                                                                label="Hashes OCSP responses in the JVM (SHA-256/384/512) and sends only the digest to the HSM for faster signing."
+                                                                                multiline
+                                                                                maw={280}
+                                                                                withArrow
+                                                                                events={{ hover: true, focus: true, touch: true }}
+                                                                            >
+                                                                                <Badge size="xs" color="violet" variant="light" style={{ cursor: 'help' }}>PREHASH JVM</Badge>
+                                                                            </Tooltip>
+                                                                        )}
                                                                     </Group>
                                                                 </Stack>
                                                             </Table.Td>
@@ -998,7 +982,13 @@ export const SignersPage = () => {
                                                                             Graph
                                                                         </Button>
                                                                     </Tooltip>
-                                                                    <Tooltip label={s.active ? 'Generate Next Key & CSR (zero-downtime rollover)' : (s.hasCsr ? 'View or Re-generate Key & CSR' : 'Step 1: Generate Key & CSR')}>
+                                                                    <ActionTooltip label={
+                                                                        !anyTokenActive && !s.hasCsr
+                                                                            ? 'Activate a bound HSM Crypto Token first to generate a keypair & CSR'
+                                                                            : s.active
+                                                                                ? 'Generate Next Key & CSR (zero-downtime rollover)'
+                                                                                : (s.hasCsr ? 'View or Re-generate Key & CSR' : 'Step 1: Generate Key & CSR')
+                                                                    }>
                                                                         <Button
                                                                             size="compact-xs"
                                                                             variant={s.hasCsr ? 'light' : 'filled'}
@@ -1009,7 +999,7 @@ export const SignersPage = () => {
                                                                         >
                                                                             {s.active ? '+ Next Key' : 'CSR'}
                                                                         </Button>
-                                                                    </Tooltip>
+                                                                    </ActionTooltip>
                                                                     <Tooltip label={s.hasCertificate ? 'View or Replace Certificate' : 'Step 2: Import CA-Signed Certificate'}>
                                                                         <Button
                                                                             size="compact-xs"
@@ -1022,7 +1012,7 @@ export const SignersPage = () => {
                                                                         </Button>
                                                                     </Tooltip>
                                                                     {isAdmin && s.hasCertificate && (
-                                                                        <Tooltip
+                                                                        <ActionTooltip
                                                                             label={!s.active && !anyTokenActive
                                                                                 ? 'Unlock a bound Crypto Token first to activate this signer'
                                                                                 : s.active
@@ -1040,7 +1030,7 @@ export const SignersPage = () => {
                                                                             >
                                                                                 {s.active ? 'Deactivate' : 'Activate'}
                                                                             </Button>
-                                                                        </Tooltip>
+                                                                        </ActionTooltip>
                                                                     )}
                                                                     {canOperate && (
                                                                         <Tooltip label="Edit Signer, Key & Tokens">
@@ -1073,16 +1063,18 @@ export const SignersPage = () => {
                                                                                 </Text>
                                                                             </Group>
                                                                             {canOperate && (
-                                                                                <Button
-                                                                                    size="compact-xs"
-                                                                                    variant="light"
-                                                                                    color="cyan"
-                                                                                    leftSection={<IconPlus size={12} />}
-                                                                                    disabled={!anyTokenActive}
-                                                                                    onClick={() => openCsrModal(s, true)}
-                                                                                >
-                                                                                    Generate Next Key &amp; CSR
-                                                                                </Button>
+                                                                                <ActionTooltip label={!anyTokenActive ? 'Activate a bound HSM Crypto Token first' : 'Generate a new non-extractable keypair & PKCS#10 CSR for zero-downtime rollover'}>
+                                                                                    <Button
+                                                                                        size="compact-xs"
+                                                                                        variant="light"
+                                                                                        color="cyan"
+                                                                                        leftSection={<IconPlus size={12} />}
+                                                                                        disabled={!anyTokenActive}
+                                                                                        onClick={() => openCsrModal(s, true)}
+                                                                                    >
+                                                                                        Generate Next Key &amp; CSR
+                                                                                    </Button>
+                                                                                </ActionTooltip>
                                                                             )}
                                                                         </Group>
 
@@ -1162,7 +1154,7 @@ export const SignersPage = () => {
                                                                                                             </Button>
                                                                                                         )}
                                                                                                         {isAdmin && k.hasCertificate && !isKeyActive && (
-                                                                                                            <Tooltip label={disabledByToken ? 'Token is deactivated — activate token first' : 'Activate this key on its HSM token (max 1 active key per token)'}>
+                                                                                                            <ActionTooltip label={disabledByToken ? 'Token is deactivated — activate token first' : 'Activate this key on its HSM token (max 1 active key per token)'}>
                                                                                                                 <Button
                                                                                                                     size="compact-xs"
                                                                                                                     variant="filled"
@@ -1173,7 +1165,7 @@ export const SignersPage = () => {
                                                                                                                 >
                                                                                                                     Set Active
                                                                                                                 </Button>
-                                                                                                            </Tooltip>
+                                                                                                            </ActionTooltip>
                                                                                                         )}
                                                                                                         {isAdmin && isKeyActive && (
                                                                                                             <Button
@@ -1317,7 +1309,12 @@ export const SignersPage = () => {
                                                                     <Table.Th>Key Status</Table.Th>
                                                                     <Table.Th>Key Alias / Label</Table.Th>
                                                                     <Table.Th>Algorithm</Table.Th>
-                                                                    <Table.Th>Public Key SHA-1 (SKI)</Table.Th>
+                                                                    <Table.Th visibleFrom="lg">
+                                                                        <Group gap={4} wrap="nowrap">
+                                                                            <span>Public Key SHA-1 (SKI)</span>
+                                                                            <InfoTooltip label="SHA-1 hash of the SubjectPublicKeyInfo (Subject Key Identifier). Used to match imported CA-signed certificates to this HSM keypair without calling the HSM." />
+                                                                        </Group>
+                                                                    </Table.Th>
                                                                     <Table.Th>Bound OCSP Signer</Table.Th>
                                                                     <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
                                                                 </Table.Tr>
@@ -1348,7 +1345,7 @@ export const SignersPage = () => {
                                                                                     {k.keyAlgorithm} {k.keySize}
                                                                                 </Badge>
                                                                             </Table.Td>
-                                                                            <Table.Td>
+                                                                            <Table.Td visibleFrom="lg">
                                                                                 <Code fz={10}>{k.publicKeySha1}</Code>
                                                                             </Table.Td>
                                                                             <Table.Td>
@@ -1375,7 +1372,7 @@ export const SignersPage = () => {
                                                                                         </ActionIcon>
                                                                                     </Tooltip>
                                                                                     {isAdmin && k.boundSignerId && k.hasCertificate && (
-                                                                                        <Tooltip
+                                                                                        <ActionTooltip
                                                                                             label={isDisabled
                                                                                                 ? 'Token is deactivated — unlock token first'
                                                                                                 : isKeyActive
@@ -1394,7 +1391,7 @@ export const SignersPage = () => {
                                                                                             >
                                                                                                 {isKeyActive ? 'Deactivate' : 'Set Active'}
                                                                                             </Button>
-                                                                                        </Tooltip>
+                                                                                        </ActionTooltip>
                                                                                     )}
                                                                                 </Group>
                                                                             </Table.Td>
@@ -1424,7 +1421,7 @@ export const SignersPage = () => {
             >
                 <form onSubmit={handleSaveSigner}>
                     <Stack gap="md">
-                        <SimpleGrid cols={2}>
+                        <SimpleGrid cols={{ base: 1, sm: 2 }}>
                             <TextInput
                                 label="Signer Code (UUID)"
                                 description="Auto-generated unique identifier"
@@ -1453,7 +1450,7 @@ export const SignersPage = () => {
                             required
                         />
 
-                        <SimpleGrid cols={2}>
+                        <SimpleGrid cols={{ base: 1, sm: 2 }}>
                             <TextInput
                                 label="Initial HSM Key Label (UUID)"
                                 description="Created exclusively for this Signer when generating CSR (pre-existing keys cannot be attached)"
@@ -1472,7 +1469,7 @@ export const SignersPage = () => {
                             <TextInput label="Subject Distinguished Name (DN)" placeholder="CN=Incert OCSP Signer,O=Incert,C=LU" value={subjectDn} onChange={(e) => setSubjectDn(e.currentTarget.value)} required />
                         </SimpleGrid>
 
-                        <SimpleGrid cols={3}>
+                        <SimpleGrid cols={{ base: 1, sm: 3 }}>
                             <Select
                                 label="Key Algorithm"
                                 data={keyAlgOptions}

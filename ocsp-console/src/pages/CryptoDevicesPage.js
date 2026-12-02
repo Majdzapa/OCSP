@@ -645,7 +645,7 @@ export const CryptoDevicesPage = () => {
                                         data={providerSelectData}
                                         value={selectedSlotProviderId}
                                         onChange={(val) => setSelectedSlotProviderId(val || '')}
-                                        style={{ minWidth: 280 }}
+                                        w={{ base: '100%', sm: 280 }}
                                     />
                                     <Group gap="xs">
                                         <Button
@@ -940,7 +940,7 @@ export const CryptoDevicesPage = () => {
                             required
                         />
 
-                        <SimpleGrid cols={2}>
+                        <SimpleGrid cols={{ base: 1, sm: 2 }}>
                             <PasswordInput
                                 label="Security Officer (SO) PIN"
                                 description="Used once for C_InitToken & C_Login(CKU_SO)"
@@ -976,7 +976,7 @@ export const CryptoDevicesPage = () => {
                         />
 
                         {initRegisterDevice && (
-                            <SimpleGrid cols={2}>
+                            <SimpleGrid cols={{ base: 1, sm: 2 }}>
                                 <TextInput
                                     label="Device ID (optional)"
                                     placeholder={suggestedInitDevId}
@@ -1046,7 +1046,7 @@ export const CryptoDevicesPage = () => {
             <Modal opened={providerModalOpen} onClose={() => setProviderModalOpen(false)} title={editingProviderId != null ? 'Edit Cryptographic Provider' : 'Add Cryptographic Provider'} size="lg">
                 <form onSubmit={handleProviderSubmit}>
                     <Stack gap="md">
-                        <SimpleGrid cols={2}>
+                        <SimpleGrid cols={{ base: 1, sm: 2 }}>
                             <TextInput label="Provider Code" placeholder="utimaco-r3" value={provCode} onChange={(e) => setProvCode(e.currentTarget.value)} required />
                             <TextInput label="Display Name" placeholder="Utimaco CryptoServer R3" value={provName} onChange={(e) => setProvName(e.currentTarget.value)} required />
                         </SimpleGrid>
@@ -1088,7 +1088,7 @@ export const CryptoDevicesPage = () => {
                         <Alert color="indigo" variant="light" py="xs">
                             No PIN field here by design — devices register in <Code>LOCKED</Code> state and are unlocked transiently at runtime.
                         </Alert>
-                        <SimpleGrid cols={2}>
+                        <SimpleGrid cols={{ base: 1, sm: 2 }}>
                             <TextInput label="Device ID" placeholder="softhsm-ca2" value={devId} onChange={(e) => setDevId(e.currentTarget.value)} required />
                             <Select
                                 label="Cryptographic Provider"
@@ -1104,7 +1104,7 @@ export const CryptoDevicesPage = () => {
 
                         <Group justify="space-between" align="flex-end" wrap="wrap" gap="xs">
                             <Select
-                                style={{ flex: 1, minWidth: 260 }}
+                                style={{ flex: '1 1 220px', minWidth: 0 }}
                                 label="Pick from Live Discovered Slots (optional)"
                                 placeholder={modalSlots.length > 0 ? 'Select a slot to auto-fill' : 'Click "Scan Slots" to list live tokens'}
                                 data={modalSlots.map((s) => ({
@@ -1127,13 +1127,13 @@ export const CryptoDevicesPage = () => {
                             </Button>
                         </Group>
 
-                        <SimpleGrid cols={3}>
+                        <SimpleGrid cols={{ base: 1, sm: 3 }}>
                             <TextInput label="Token Label" placeholder="ocsp-signing" value={devTokenLabel} onChange={(e) => setDevTokenLabel(e.currentTarget.value)} />
                             <TextInput label="Explicit Slot ID (optional)" placeholder="auto by label" value={devSlotId} onChange={(e) => setDevSlotId(e.currentTarget.value)} />
                             <NumberInput label="Slot List Index" min={0} value={devSlotIndex} onChange={(v) => setDevSlotIndex(Number(v) || 0)} />
                         </SimpleGrid>
 
-                        <SimpleGrid cols={2}>
+                        <SimpleGrid cols={{ base: 1, sm: 2 }}>
                             <NumberInput label="Session Pool Size" min={1} max={32} value={devPoolSize} onChange={(v) => setDevPoolSize(Number(v) || 4)} />
                             <Stack gap="xs" justify="center" pt="md">
                                 <Switch label="Pre-hash in JVM (for legacy HSMs)" checked={devPrehash} onChange={(e) => setDevPrehash(e.currentTarget.checked)} />

@@ -83,7 +83,7 @@ function MainLayout() {
                 breakpoint: 'sm',
                 collapsed: { mobile: !mobileOpened },
             }}
-            padding="md"
+            padding={{ base: 'xs', sm: 'md' }}
             styles={{
                 header: {
                     backgroundColor: 'var(--mantine-color-dark-6)',
@@ -93,6 +93,7 @@ function MainLayout() {
                     backgroundColor: 'var(--mantine-color-dark-7)',
                     minHeight: '100vh',
                     color: 'var(--mantine-color-dark-0)',
+                    overflowX: 'hidden',
                 },
                 navbar: {
                     backgroundColor: 'var(--mantine-color-dark-6)',

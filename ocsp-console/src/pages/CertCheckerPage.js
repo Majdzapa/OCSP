@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Box, Title, Text, Card, Grid, Paper, TextInput, Textarea, Button, Badge, Alert, Collapse, Tabs, Switch, Radio, Group, Stack, Container, ThemeIcon, } from '@mantine/core';
 import { IconSearch, IconShieldCheck, IconShieldX, IconHelp, IconCopy, IconKey, IconBolt, IconGauge, IconCpu, IconTerminal2, IconAlertCircle, IconCheck, IconShieldLock, IconLogin, IconArrowLeft, } from '@tabler/icons-react';
 import { checkCertStatus, testOcspRequest, getReplicatedCertificates, getClientPresets, } from '../api/client';
+import { InfoTooltip } from '../components/InfoTooltip';
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -36,13 +37,13 @@ function StatusBadge({ status, }) {
 function DetailRow({ label, value, mono = false, }) {
     if (value === null || value === undefined || value === '')
         return null;
-    return (<Group justify="space-between" align="flex-start" py={8} style={{
+    return (<Group justify="space-between" align="flex-start" wrap="wrap" gap={4} py={8} style={{
             borderBottom: '1px solid var(--mantine-color-dark-4)',
         }}>
-      <Text fz="sm" c="dimmed" style={{ minWidth: 160 }}>
+      <Text fz="sm" c="dimmed" style={{ minWidth: 120 }}>
         {label}
       </Text>
-      <Text fz={mono ? 'xs' : 'sm'} ff={mono ? "'JetBrains Mono', monospace" : 'inherit'} ta="right" style={{ wordBreak: 'break-all' }}>
+      <Text fz={mono ? 'xs' : 'sm'} ff={mono ? "'JetBrains Mono', monospace" : 'inherit'} style={{ wordBreak: 'break-all' }}>
         {value}
       </Text>
     </Group>);
@@ -281,11 +282,14 @@ export function CertCheckerPage({ publicMode = false }) {
               </Grid.Col>
 
               <Grid.Col span={{ base: 12, md: 5 }}>
-                <Text fz="xs" fw={500} c="dimmed" mb={6}>
-                  Transport Protocol
-                </Text>
+                <Group gap={4} mb={6}>
+                  <Text fz="xs" fw={500} c="dimmed">
+                    Transport Protocol
+                  </Text>
+                  <InfoTooltip label="RFC 6960 supports binary ASN.1 DER via POST /ocsp (recommended for requests with Nonces) and URL-safe Base64 via GET /ocsp/{base64url} (CDN-cacheable when nonce-free)." />
+                </Group>
                 <Radio.Group value={httpMethod} onChange={(val) => setHttpMethod(val)}>
-                  <Group mt="xs">
+                  <Group mt="xs" wrap="wrap">
                     <Radio value="POST" label="POST (DER binary)"/>
                     <Radio value="GET" label="GET (base64url)"/>
                   </Group>
@@ -310,7 +314,10 @@ export function CertCheckerPage({ publicMode = false }) {
             backgroundColor: 'var(--mantine-color-dark-5)',
             border: '1px solid var(--mantine-color-dark-4)',
         }}>
-                  <Switch checked={includeNonce} onChange={(e) => setIncludeNonce(e.currentTarget.checked)} label="Include Nonce Extension (RFC 6960 §4.4.1)" color="indigo"/>
+                  <Group gap={6} align="center">
+                    <Switch checked={includeNonce} onChange={(e) => setIncludeNonce(e.currentTarget.checked)} label="Include Nonce Extension (RFC 6960 §4.4.1)" color="indigo"/>
+                    <InfoTooltip label="Cryptographically binds the OCSP response to this exact request (RFC 8954), preventing replay attacks. Every nonce request is freshly signed by the HSM." />
+                  </Group>
                   <Text fz="xs" c={includeNonce ? 'yellow.5' : 'teal.4'} mt={6}>
                     {includeNonce
             ? '⚠️ NONCE INCLUDED: Injects an 8-byte unique random nonce. Responder echoes it back in the signature.'

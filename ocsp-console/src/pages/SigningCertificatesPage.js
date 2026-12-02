@@ -901,7 +901,7 @@ export const SigningCertificatesPage = () => {
             />
 
             {!checkKeyLabel && (
-              <SimpleGrid cols={2}>
+              <SimpleGrid cols={{ base: 1, sm: 2 }}>
                 <TextInput
                   label="Key Algorithm"
                   placeholder="e.g. RSA, EC, Ed25519"
