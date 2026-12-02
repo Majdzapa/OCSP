@@ -115,3 +115,4 @@ export function SignerStatusBadge({ status, size = 'sm' }) {
         </Tooltip>
     );
 }
+
