@@ -1,50 +1,31 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Incert OCSP Responder Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. RFC 6960 & PKI Protocol Fidelity (NON-NEGOTIABLE)
+- All OCSP request/response handling MUST conform to RFC 6960 (and RFC 8954 for Nonce bounds, RFC 5280 §5.3.1 for `CRLReason` omission when unspecified).
+- Responses MUST be freshly signed per request (zero response caching); unsupported critical extensions MUST be rejected with `MALFORMED_REQUEST`.
+- Signer selection MUST enforce Issuing CA authorization (`id-kp-OCSPSigning` EKU + AKI + `[notBefore, notAfter]` validity) and return unsigned `UNAUTHORIZED` for unmatched or mixed-CA requests.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. Hardware-Backed Key Security & Zero Secret Persistence
+- Private OCSP signing keys MUST reside in PKCS#11 HSM slots (`CKA_SENSITIVE=true`, `CKA_EXTRACTABLE=false`) with Pattern 2 runtime PIN activation (no PINs stored in DB, env, or logs; `char[]` wiped after login).
+- Production defaults (`application-prod.yml`) MUST enforce TLS, port isolation, disabled Swagger/OpenAPI endpoints, and non-default secrets.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. Modular Domain Boundaries (ArchUnit-Enforced)
+- `status`, `responder`, `signing`, `rabbitmq`, and `client` packages MUST NOT depend on `auth` or `rabbitmq` internals; `shared` MUST remain dependency-free of feature domains, verified by `ArchitectureBoundaryTest`.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. Agentless OpenTelemetry & Unified Micrometer Observability
+- Observability MUST use native Spring Boot OpenTelemetry + Micrometer `ObservationRegistry` (`spring-boot-starter-opentelemetry` + `micrometer-tracing-bridge-otel` + `opentelemetry-exporter-otlp`) without `-javaagent` bytecode instrumentation (preserving Java 25 and PKCS#11 JNI stability).
+- **Single SDK Principle:** Applications MUST use a single auto-configured `OpenTelemetrySdk` / `ObservationRegistry` instance rather than instantiating parallel manual `OpenTelemetrySdk` beans.
+- **Cardinality Discipline:** Metrics MUST only use bounded `lowCardinalityKeyValue` tags; unbounded identifiers (`ocsp.cert.serial_hex`, `correlation.id`) MUST be `highCardinalityKeyValue` trace attributes only.
+- **End-to-End Context Propagation:** W3C `traceparent` + `X-Correlation-Id` MUST propagate across HTTP (`RestClient`) and AMQP (`spring.rabbitmq.*.observation-enabled=true`) boundaries.
+- **Production Sampling:** `application-prod.yml` MUST configure conservative trace sampling (e.g., `0.1` via `OTEL_TRACES_SAMPLER_PROBABILITY`) rather than `1.0` unconditional sampling.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
-
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
-
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
-
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
-
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+### V. Verification & Quality Gates
+- All backend changes MUST pass `mvn -f ocsp-responder/pom.xml test` (including `ArchitectureBoundaryTest`) and frontend changes MUST pass `npm --prefix ocsp-console run build` before commit.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
+- This constitution supersedes ad-hoc conventions. Amendments require updating `.specify/memory/constitution.md` with version bump and rationale.
+- All feature plans (`/speckit-plan`) and reviews MUST verify compliance with Principles I–V.
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
-
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-12-03 | **Last Amended**: 2026-12-03
