@@ -49,6 +49,7 @@ public class OcspClientController {
             // SSRF guard: unauthenticated public requests always target the configured local defaultResponderUrl
             effectiveRequest = new OcspCheckRequest(
                 request.serialHex(),
+                request.serialHexes(),
                 request.certificatePem(),
                 request.issuerPem(),
                 request.trustedResponderPem(),

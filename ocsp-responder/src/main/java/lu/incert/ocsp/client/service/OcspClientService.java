@@ -197,8 +197,9 @@ public class OcspClientService {
                 ? request.method().toUpperCase() : "POST";
 
         try {
-            // 1. Resolve target certificate and issuer
-            TargetCert target = resolveTarget(request);
+            // 1. Resolve target certificate(s) and issuer
+            List<TargetCert> targets = resolveTargets(request);
+            TargetCert primaryTarget = targets.get(0);
             X509Certificate issuerCert = resolveIssuer(request);
 
             if (issuerCert == null) {
@@ -213,13 +214,17 @@ public class OcspClientService {
             }
             checks.add(Check.pass("Issuer CA Resolution", "Issuer: " + issuerCert.getSubjectX500Principal().getName()));
 
-            // 2. Build RFC 6960 OCSPRequest
+            // 2. Build RFC 6960 OCSPRequest (1 or more CertIDs sharing the same Issuing CA)
             DigestCalculatorProvider digCalcProv = new JcaDigestCalculatorProviderBuilder().setProvider("BC").build();
             X509CertificateHolder issuerHolder = new JcaX509CertificateHolder(issuerCert);
-            CertificateID certId = new CertificateID(digCalcProv.get(CertificateID.HASH_SHA1), issuerHolder, target.serial());
-
             OCSPReqBuilder reqBuilder = new OCSPReqBuilder();
-            reqBuilder.addRequest(certId);
+            List<CertificateID> certIds = new ArrayList<>(targets.size());
+            for (TargetCert target : targets) {
+                CertificateID cid = new CertificateID(digCalcProv.get(CertificateID.HASH_SHA1), issuerHolder, target.serial());
+                certIds.add(cid);
+                reqBuilder.addRequest(cid);
+            }
+            CertificateID primaryCertId = certIds.get(0);
 
             byte[] nonceBytes = null;
             String nonceSentHex = null;
@@ -261,8 +266,8 @@ public class OcspClientService {
                 return errorResult(displayUrl, method, httpStatus, latencyMs, derRequest.length, derResponse.length, getPath, checks, "ASN.1 parse error");
             }
 
-            String reqNameHashHex = HexFormat.of().formatHex(certId.getIssuerNameHash());
-            String reqKeyHashHex = HexFormat.of().formatHex(certId.getIssuerKeyHash());
+            String reqNameHashHex = HexFormat.of().formatHex(primaryCertId.getIssuerNameHash());
+            String reqKeyHashHex = HexFormat.of().formatHex(primaryCertId.getIssuerKeyHash());
 
             String respStatusName = mapResponseStatus(ocspResp.getStatus());
             if (ocspResp.getStatus() != OCSPRespBuilder.SUCCESSFUL) {
@@ -274,7 +279,7 @@ public class OcspClientService {
                 checks.add(Check.fail("Response Status", detail));
                 return new OcspCheckResult(
                         false, displayUrl, method, httpStatus, respStatusName, null,
-                        null, null, target.serialHex(), null, null, null, null, null,
+                        null, null, primaryTarget.serialHex(), null, null, null, null, null,
                         request.includeNonce(), nonceSentHex, null, latencyMs,
                         derRequest.length, derResponse.length, getPath, checks,
                         detail, null,
@@ -327,44 +332,86 @@ public class OcspClientService {
                 checks.add(Check.skipped("Nonce Binding", "Request did not include a nonce (nonce-free mode)"));
             }
 
-            // 7. Extract single response for our cert and check validity window
+            // 7. Extract SingleResponse(s) and check validity window
             SingleResp[] responses = basicResp.getResponses();
             if (responses == null || responses.length == 0) {
                 checks.add(Check.fail("CertID Match", "No SingleResp found in BasicOCSPResponse"));
                 return errorResult(displayUrl, method, httpStatus, latencyMs, derRequest.length, derResponse.length, getPath, checks, "No SingleResp");
             }
-            SingleResp single = responses[0];
-            checks.add(Check.pass("CertID Match", "Response matches target serial " + target.serialHex()));
-
-            Date thisUp = single.getThisUpdate();
-            Date nextUp = single.getNextUpdate();
-            boolean fresh = verifyFreshness(thisUp, nextUp, checks);
-
-            // 8. Extract status & diagnose UNKNOWN if applicable
-            String certStatus;
-            String revTime = null;
-            String revReason = null;
-            String unknownReason = null;
-            org.bouncycastle.cert.ocsp.CertificateStatus st = single.getCertStatus();
-            if (st == org.bouncycastle.cert.ocsp.CertificateStatus.GOOD) {
-                certStatus = "GOOD";
-            } else if (st instanceof RevokedStatus rev) {
-                certStatus = "REVOKED";
-                revTime = rev.getRevocationTime() != null ? rev.getRevocationTime().toInstant().toString() : null;
-                revReason = rev.hasRevocationReason()
-                        ? mapRevocationReason(rev.getRevocationReason())
-                        : "UNSPECIFIED";
+            if (responses.length != targets.size()) {
+                checks.add(Check.fail("CertID Match", "Expected " + targets.size() + " SingleResponse(s) but received " + responses.length));
             } else {
-                certStatus = "UNKNOWN";
-                unknownReason = diagnoseUnknownReason(request, target, issuerCert, certId);
+                checks.add(Check.pass("CertID Match", targets.size() == 1
+                        ? "Response matches target serial " + primaryTarget.serialHex()
+                        : "All " + targets.size() + " SingleResponse(s) returned in single BasicOCSPResponse"));
             }
-            checks.add(Check.pass("Certificate Status", "Parsed status: " + certStatus
-                    + (revReason != null ? " (" + revReason + ")" : "")
-                    + (unknownReason != null ? " — " + unknownReason : "")));
 
-            boolean overallValid = sigOk && authOk && nonceOk && fresh;
+            List<OcspCheckResult.SingleCertResult> singleResults = new ArrayList<>(responses.length);
+            boolean allFresh = true;
+            for (int i = 0; i < responses.length; i++) {
+                SingleResp sr = responses[i];
+                TargetCert matchedTarget = (i < targets.size()) ? targets.get(i) : primaryTarget;
+                CertificateID matchedCid = (i < certIds.size()) ? certIds.get(i) : primaryCertId;
+                if (sr.getCertID() != null && sr.getCertID().getSerialNumber() != null) {
+                    BigInteger respSerial = sr.getCertID().getSerialNumber();
+                    for (int j = 0; j < targets.size(); j++) {
+                        if (targets.get(j).serial().equals(respSerial)) {
+                            matchedTarget = targets.get(j);
+                            matchedCid = certIds.get(j);
+                            break;
+                        }
+                    }
+                }
+                Date srThisUp = sr.getThisUpdate();
+                Date srNextUp = sr.getNextUpdate();
+                boolean srFresh = (i == 0)
+                        ? verifyFreshness(srThisUp, srNextUp, checks)
+                        : verifyFreshnessQuiet(srThisUp, srNextUp);
+                if (!srFresh) {
+                    allFresh = false;
+                }
+                String srStatus;
+                String srRevTime = null;
+                String srRevReason = null;
+                String srUnknownReason = null;
+                org.bouncycastle.cert.ocsp.CertificateStatus srSt = sr.getCertStatus();
+                if (srSt == org.bouncycastle.cert.ocsp.CertificateStatus.GOOD) {
+                    srStatus = "GOOD";
+                } else if (srSt instanceof RevokedStatus rev) {
+                    srStatus = "REVOKED";
+                    srRevTime = rev.getRevocationTime() != null ? rev.getRevocationTime().toInstant().toString() : null;
+                    srRevReason = rev.hasRevocationReason()
+                            ? mapRevocationReason(rev.getRevocationReason())
+                            : "UNSPECIFIED";
+                } else {
+                    srStatus = "UNKNOWN";
+                    srUnknownReason = diagnoseUnknownReason(request, matchedTarget, issuerCert, matchedCid);
+                }
+                singleResults.add(new OcspCheckResult.SingleCertResult(
+                        matchedTarget.serialHex(),
+                        srStatus,
+                        srRevTime,
+                        srRevReason,
+                        srThisUp != null ? srThisUp.toInstant().toString() : null,
+                        srNextUp != null ? srNextUp.toInstant().toString() : null,
+                        srUnknownReason
+                ));
+            }
 
-            String opensslCommand = buildOpensslCommand(displayUrl, target.serialHex(), pkiDir);
+            OcspCheckResult.SingleCertResult first = singleResults.get(0);
+            String certStatus = first.certStatus();
+            String revTime = first.revocationTime();
+            String revReason = first.revocationReason();
+            String unknownReason = first.unknownReason();
+            checks.add(Check.pass("Certificate Status", targets.size() == 1
+                    ? "Parsed status: " + certStatus
+                            + (revReason != null ? " (" + revReason + ")" : "")
+                            + (unknownReason != null ? " — " + unknownReason : "")
+                    : "Parsed " + singleResults.size() + " SingleResponse(s) (primary: " + certStatus + ")"));
+
+            boolean overallValid = sigOk && authOk && nonceOk && allFresh && responses.length == targets.size();
+
+            String opensslCommand = buildOpensslCommand(displayUrl, targets, pkiDir);
 
             return new OcspCheckResult(
                     overallValid,
@@ -375,9 +422,9 @@ public class OcspClientService {
                     certStatus,
                     revTime,
                     revReason,
-                    target.serialHex(),
-                    thisUp != null ? thisUp.toInstant().toString() : null,
-                    nextUp != null ? nextUp.toInstant().toString() : null,
+                    primaryTarget.serialHex(),
+                    first.thisUpdate(),
+                    first.nextUpdate(),
                     basicResp.getProducedAt() != null ? basicResp.getProducedAt().toInstant().toString() : null,
                     formatResponderId(basicResp.getResponderId()),
                     signerCert.getSubjectX500Principal().getName(),
@@ -393,7 +440,8 @@ public class OcspClientService {
                     opensslCommand,
                     unknownReason,
                     reqNameHashHex,
-                    reqKeyHashHex
+                    reqKeyHashHex,
+                    singleResults
             );
 
         } catch (Exception e) {
@@ -559,6 +607,36 @@ public class OcspClientService {
             return readCertificate(new StringReader(req.trustedResponderPem()));
         }
         return null;
+    }
+
+    private boolean verifyFreshnessQuiet(Date thisUpdate, Date nextUpdate) {
+        Instant now = Instant.now();
+        if (thisUpdate == null) {
+            return false;
+        }
+        if (thisUpdate.toInstant().isAfter(now.plusSeconds(300))) {
+            return false;
+        }
+        return nextUpdate == null || !now.isAfter(nextUpdate.toInstant().plusSeconds(300));
+    }
+
+    private List<TargetCert> resolveTargets(OcspCheckRequest req) throws Exception {
+        if (req.serialHexes() != null && !req.serialHexes().isEmpty()) {
+            List<TargetCert> list = new ArrayList<>();
+            for (String raw : req.serialHexes()) {
+                if (raw == null || raw.isBlank()) {
+                    continue;
+                }
+                String clean = raw.toLowerCase().replaceAll("[^0-9a-f]", "");
+                if (!clean.isEmpty()) {
+                    list.add(new TargetCert(new BigInteger(clean, 16), null));
+                }
+            }
+            if (!list.isEmpty()) {
+                return list;
+            }
+        }
+        return List.of(resolveTarget(req));
     }
 
     private TargetCert resolveTarget(OcspCheckRequest req) throws Exception {
@@ -754,18 +832,24 @@ public class OcspClientService {
      * Builds an equivalent {@code openssl ocsp} command the user can run to reproduce this check.
      * Uses the intermediate CA cert from PKI_DIR as the trust anchor.
      */
-    private String buildOpensslCommand(String responderUrl, String serialHex, String pkiDirPath) {
+    private String buildOpensslCommand(String responderUrl, List<TargetCert> targets, String pkiDirPath) {
         String caFile = pkiDirPath + "/intermediate-ca-cert.pem";
-        // openssl requires serial in decimal; convert hex -> BigInteger -> string
-        String decimalSerial;
-        try {
-            decimalSerial = new java.math.BigInteger(serialHex.replaceAll("[^0-9a-fA-F]", ""), 16).toString();
-        } catch (Exception e) {
-            decimalSerial = serialHex;
+        StringBuilder serialFlags = new StringBuilder();
+        for (TargetCert target : targets) {
+            String decimalSerial;
+            try {
+                decimalSerial = target.serial().toString(10);
+            } catch (Exception e) {
+                decimalSerial = target.serialHex();
+            }
+            if (serialFlags.length() > 0) {
+                serialFlags.append(' ');
+            }
+            serialFlags.append("-serial ").append(decimalSerial);
         }
         return String.format(
-                "openssl ocsp -issuer %s -serial %s -url %s -resp_text",
-                caFile, decimalSerial, responderUrl
+                "openssl ocsp -issuer %s %s -url %s -resp_text",
+                caFile, serialFlags, responderUrl
         );
     }
 

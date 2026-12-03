@@ -202,5 +202,48 @@ class OcspClientServiceTest {
                 .contains("Issuer Key Hash mismatches")
                 .contains("SubjectPublicKeyInfo");
     }
+
+    @Test
+    void checkSupportsMultiCertIdBatchUnderSameCa() throws Exception {
+        BigInteger serial1 = new BigInteger("112233", 16);
+        BigInteger serial2 = new BigInteger("445566", 16);
+        var digProv = new org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder().setProvider("BC").build();
+        var caHolder = new org.bouncycastle.cert.jcajce.JcaX509CertificateHolder(caCert);
+        var cid1 = new org.bouncycastle.cert.ocsp.CertificateID(
+                digProv.get(org.bouncycastle.cert.ocsp.CertificateID.HASH_SHA1), caHolder, serial1);
+        var cid2 = new org.bouncycastle.cert.ocsp.CertificateID(
+                digProv.get(org.bouncycastle.cert.ocsp.CertificateID.HASH_SHA1), caHolder, serial2);
+
+        var respBuilder = new org.bouncycastle.cert.ocsp.BasicOCSPRespBuilder(
+                new org.bouncycastle.cert.ocsp.RespID(caHolder.getSubject()));
+        Date now = new Date();
+        Date next = Date.from(now.toInstant().plus(1, ChronoUnit.HOURS));
+        respBuilder.addResponse(cid1, org.bouncycastle.cert.ocsp.CertificateStatus.GOOD, now, next, null);
+        respBuilder.addResponse(cid2, new org.bouncycastle.cert.ocsp.RevokedStatus(now, 1), now, next, null);
+
+        ContentSigner ocspSigner = new JcaContentSignerBuilder("SHA256withRSA")
+                .setProvider("BC").build(caKeyPair.getPrivate());
+        var basicResp = respBuilder.build(ocspSigner, new X509CertificateHolder[]{caHolder}, now);
+        byte[] derResp = new org.bouncycastle.cert.ocsp.OCSPRespBuilder()
+                .build(org.bouncycastle.cert.ocsp.OCSPRespBuilder.SUCCESSFUL, basicResp)
+                .getEncoded();
+
+        mockServer.expect(requestTo("http://localhost:8080/ocsp"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.OK)
+                        .contentType(MediaType.parseMediaType("application/ocsp-response"))
+                        .body(derResp));
+
+        OcspCheckResult result = clientService.check(new OcspCheckRequest(
+                "112233",
+                java.util.List.of("112233", "445566"),
+                null, caCertPem, null, false, "POST", "http://localhost:8080/ocsp"));
+
+        assertThat(result.valid()).isTrue();
+        assertThat(result.singleResponses()).hasSize(2);
+        assertThat(result.singleResponses().get(0).certStatus()).isEqualTo("GOOD");
+        assertThat(result.singleResponses().get(1).certStatus()).isEqualTo("REVOKED");
+        assertThat(result.opensslCommand()).contains("-serial 1122867").contains("-serial 4478310");
+    }
 }
 

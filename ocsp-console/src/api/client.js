@@ -90,8 +90,9 @@ export const getReplicatedCertificates = (page = 0, size = 50) => api
 // ---- Live RFC 6960 OCSP Request Test (Dispatched via ocsp-responder /api/v1/client) ----
 export const getClientInfo = () => ocspClientApi.get('/info').then((r) => r.data);
 export const getClientPresets = () => ocspClientApi.get('/presets').then((r) => r.data);
-export const testOcspRequest = (serialHex, includeNonce, method = 'POST', issuerPem) => ocspClientApi.post('/check', {
+export const testOcspRequest = (serialHex, includeNonce, method = 'POST', issuerPem, serialHexes = null) => ocspClientApi.post('/check', {
     serialHex,
+    ...(Array.isArray(serialHexes) && serialHexes.length > 0 ? { serialHexes } : {}),
     includeNonce,
     method,
     ...(issuerPem?.trim() ? { issuerPem: issuerPem.trim() } : {}),
@@ -123,6 +124,7 @@ export const testOcspRequest = (serialHex, includeNonce, method = 'POST', issuer
         issuerNameHashHex: data.issuerNameHashHex ?? null,
         issuerKeyHashHex: data.issuerKeyHashHex ?? null,
         checks: data.checks ?? [],
+        singleResponses: data.singleResponses ?? [],
         cacheVerdict: data.cacheVerdict ?? 'DIRECT_SIGNING',
         error: data.error,
     };

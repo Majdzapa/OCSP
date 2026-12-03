@@ -2,6 +2,8 @@ package lu.incert.ocsp.client.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.util.List;
+
 /**
  * Input for the OCSP client check request.
  */
@@ -9,6 +11,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record OcspCheckRequest(
     @Schema(description = "Target certificate serial number in hex", example = "00b59d41baf78afe0de1bbe7ae28c0450f")
     String serialHex,
+    @Schema(description = "Optional list of target serial numbers in hex for Same-CA Multi-CertID requests (up to 10)")
+    List<String> serialHexes,
     @Schema(description = "Target certificate in PEM format (optional)")
     String certificatePem,
     @Schema(description = "Issuer / CA certificate in PEM format (optional)")
@@ -26,10 +30,21 @@ public record OcspCheckRequest(
             String serialHex,
             String certificatePem,
             String issuerPem,
+            String trustedResponderPem,
             boolean includeNonce,
             String method,
             String responderUrl) {
-        this(serialHex, certificatePem, issuerPem, null, includeNonce, method, responderUrl);
+        this(serialHex, null, certificatePem, issuerPem, trustedResponderPem, includeNonce, method, responderUrl);
+    }
+
+    public OcspCheckRequest(
+            String serialHex,
+            String certificatePem,
+            String issuerPem,
+            boolean includeNonce,
+            String method,
+            String responderUrl) {
+        this(serialHex, null, certificatePem, issuerPem, null, includeNonce, method, responderUrl);
     }
 }
 

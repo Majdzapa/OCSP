@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Box, Title, Text, Card, Grid, Paper, TextInput, Textarea, Button, Badge, Alert, Collapse, Tabs, Switch, Radio, Group, Stack, Container, ThemeIcon, } from '@mantine/core';
+import { Box, Title, Text, Card, Grid, Paper, TextInput, Textarea, Button, Badge, Alert, Collapse, Tabs, Switch, Radio, Group, Stack, Container, ThemeIcon, Table, } from '@mantine/core';
 import { IconSearch, IconShieldCheck, IconShieldX, IconHelp, IconCopy, IconKey, IconBolt, IconGauge, IconCpu, IconTerminal2, IconAlertCircle, IconCheck, IconShieldLock, IconLogin, IconArrowLeft, } from '@tabler/icons-react';
 import { checkCertStatus, testOcspRequest, getReplicatedCertificates, getClientPresets, } from '../api/client';
 import { InfoTooltip } from '../components/InfoTooltip';
@@ -57,6 +57,8 @@ export function CertCheckerPage({ publicMode = false }) {
     const [activeTab, setActiveTab] = useState('ocsp-tester');
     // Tab 0: Live OCSP Protocol Tester
     const [testSerial, setTestSerial] = useState('');
+    const [batchMode, setBatchMode] = useState(false);
+    const [batchSerials, setBatchSerials] = useState('');
     const [issuerPem, setIssuerPem] = useState(() => localStorage.getItem('ocsp_checker_issuer_pem') || '');
     const [sampleGoodSerial, setSampleGoodSerial] = useState(null);
     const [sampleRevokedSerial, setSampleRevokedSerial] = useState(null);
@@ -119,15 +121,21 @@ export function CertCheckerPage({ publicMode = false }) {
     const [loading, setLoading] = useState(false);
     const [result, setResult] = useState(null);
     const [error, setError] = useState(null);
+    const parseBatchSerials = (raw) => raw
+        .split(/[\s,;]+/)
+        .map((s) => s.trim().replace(/[^0-9a-fA-F]/g, ''))
+        .filter(Boolean);
+
     // Handle Live OCSP Test
     const handleRunOcspTest = async () => {
-        const hex = testSerial.trim().replace(/[^0-9a-fA-F]/g, '');
+        const batchList = batchMode ? parseBatchSerials(batchSerials) : [];
+        const hex = batchMode ? (batchList[0] || '') : testSerial.trim().replace(/[^0-9a-fA-F]/g, '');
         if (!hex)
             return;
         setTestLoading(true);
         setTestError(null);
         try {
-            const res = await testOcspRequest(hex, includeNonce, httpMethod, issuerPem);
+            const res = await testOcspRequest(hex, includeNonce, httpMethod, issuerPem, batchMode ? batchList : null);
             if (res.error) {
                 setTestError(res.error);
                 setTestResult(null);
@@ -255,30 +263,65 @@ export function CertCheckerPage({ publicMode = false }) {
               echoing.
             </Text>
 
-            {/* Quick presets */}
-            <Group gap="xs" mb="md" wrap="wrap">
-              <Text fz="xs" c="dimmed">
-                Quick Presets:
-              </Text>
-              {sampleGoodSerial && (<Badge color="teal" variant="light" style={{ cursor: 'pointer' }} onClick={() => setTestSerial(sampleGoodSerial)}>
-                  Sample GOOD ({sampleGoodSerial.slice(0, 8)}…)
-                </Badge>)}
-              {sampleRevokedSerial && (<Badge color="red" variant="light" style={{ cursor: 'pointer' }} onClick={() => setTestSerial(sampleRevokedSerial)}>
-                  Sample REVOKED ({sampleRevokedSerial.slice(0, 8)}…)
-                </Badge>)}
-              {sampleHoldSerial && (<Badge color="yellow" variant="light" style={{ cursor: 'pointer' }} onClick={() => setTestSerial(sampleHoldSerial)}>
-                  Sample HOLD ({sampleHoldSerial.slice(0, 8)}…)
-                </Badge>)}
+            {/* Quick presets & Batch toggle */}
+            <Group justify="space-between" mb="md" wrap="wrap" gap="xs">
+              <Group gap="xs" wrap="wrap">
+                <Text fz="xs" c="dimmed">
+                  Quick Presets:
+                </Text>
+                {sampleGoodSerial && (<Badge color="teal" variant="light" style={{ cursor: 'pointer' }} onClick={() => batchMode ? setBatchSerials((p) => p ? `${p}\n${sampleGoodSerial}` : sampleGoodSerial) : setTestSerial(sampleGoodSerial)}>
+                    Sample GOOD ({sampleGoodSerial.slice(0, 8)}…)
+                  </Badge>)}
+                {sampleRevokedSerial && (<Badge color="red" variant="light" style={{ cursor: 'pointer' }} onClick={() => batchMode ? setBatchSerials((p) => p ? `${p}\n${sampleRevokedSerial}` : sampleRevokedSerial) : setTestSerial(sampleRevokedSerial)}>
+                    Sample REVOKED ({sampleRevokedSerial.slice(0, 8)}…)
+                  </Badge>)}
+                {sampleHoldSerial && (<Badge color="yellow" variant="light" style={{ cursor: 'pointer' }} onClick={() => batchMode ? setBatchSerials((p) => p ? `${p}\n${sampleHoldSerial}` : sampleHoldSerial) : setTestSerial(sampleHoldSerial)}>
+                    Sample HOLD ({sampleHoldSerial.slice(0, 8)}…)
+                  </Badge>)}
+              </Group>
+              <Switch
+                size="xs"
+                color="indigo"
+                checked={batchMode}
+                onChange={(e) => setBatchMode(e.currentTarget.checked)}
+                label="Multi-CertID Batch (up to 10, same CA)"
+              />
             </Group>
 
             <Grid gutter="md">
               <Grid.Col span={{ base: 12, md: 7 }}>
-                <TextInput label="Certificate Serial Number (hex)" description="Target end-entity certificate serial" value={testSerial} onChange={(e) => setTestSerial(e.target.value)} leftSection={<IconKey size={16} color="#818cf8"/>} styles={{
-            input: {
-                fontFamily: "'JetBrains Mono', monospace",
-                fontSize: '0.85rem',
-            },
-        }}/>
+                {batchMode ? (
+                  <Textarea
+                    label={
+                      <Group gap="xs">
+                        <span>Certificate Serial Numbers (hex, 1–10)</span>
+                        <Badge size="xs" color={parseBatchSerials(batchSerials).length > 10 ? 'red' : 'indigo'} variant="light">
+                          {parseBatchSerials(batchSerials).length} / 10 CertIDs
+                        </Badge>
+                      </Group>
+                    }
+                    description="Enter one hex serial per line (or comma-separated) — sent in a single RFC 6960 OCSPRequest"
+                    placeholder={'00b59d41baf78afe0de1bbe7ae28c0450f\n008a5232e619344f2ebdb9b35f93e6a70d'}
+                    value={batchSerials}
+                    onChange={(e) => setBatchSerials(e.currentTarget.value)}
+                    autosize
+                    minRows={3}
+                    maxRows={6}
+                    styles={{
+                      input: {
+                        fontFamily: "'JetBrains Mono', monospace",
+                        fontSize: '0.82rem',
+                      },
+                    }}
+                  />
+                ) : (
+                  <TextInput label="Certificate Serial Number (hex)" description="Target end-entity certificate serial" value={testSerial} onChange={(e) => setTestSerial(e.target.value)} leftSection={<IconKey size={16} color="#818cf8"/>} styles={{
+              input: {
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontSize: '0.85rem',
+              },
+          }}/>
+                )}
               </Grid.Col>
 
               <Grid.Col span={{ base: 12, md: 5 }}>
@@ -328,10 +371,10 @@ export function CertCheckerPage({ publicMode = false }) {
             </Grid>
 
             <Group justify="flex-end" mt="lg">
-              <Button size="md" onClick={handleRunOcspTest} disabled={testLoading || !testSerial.trim()} loading={testLoading} leftSection={<IconBolt size={18}/>} style={{
+              <Button size="md" onClick={handleRunOcspTest} disabled={testLoading || (batchMode ? parseBatchSerials(batchSerials).length === 0 : !testSerial.trim())} loading={testLoading} leftSection={<IconBolt size={18}/>} style={{
             background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
         }}>
-                Send OCSP Request
+                {batchMode ? `Send Multi-CertID OCSP Request (${parseBatchSerials(batchSerials).length})` : 'Send OCSP Request'}
               </Button>
             </Group>
           </Card>
@@ -419,6 +462,43 @@ export function CertCheckerPage({ publicMode = false }) {
                   </Paper>
                 </Grid.Col>
               </Grid>
+
+              {/* Multi-CertID Batch Results Table */}
+              {Array.isArray(testResult.singleResponses) && testResult.singleResponses.length > 1 && (
+                <Box mb="md">
+                  <Text fz="xs" fw={700} c="indigo.3" mb={6} tt="uppercase">
+                    Multi-CertID SingleResponses ({testResult.singleResponses.length})
+                  </Text>
+                  <Table striped highlightOnHover withTableBorder withColumnBorders fz="xs">
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>#</Table.Th>
+                        <Table.Th>Serial (hex)</Table.Th>
+                        <Table.Th>Status</Table.Th>
+                        <Table.Th>Details</Table.Th>
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {testResult.singleResponses.map((sr, idx) => (
+                        <Table.Tr key={`${sr.serialHex}-${idx}`}>
+                          <Table.Td>{idx + 1}</Table.Td>
+                          <Table.Td style={{ fontFamily: "'JetBrains Mono', monospace" }}>{sr.serialHex}</Table.Td>
+                          <Table.Td>
+                            <Badge size="xs" color={sr.certStatus === 'GOOD' ? 'teal' : sr.certStatus === 'REVOKED' ? 'red' : 'yellow'} variant="filled">
+                              {sr.certStatus}
+                            </Badge>
+                          </Table.Td>
+                          <Table.Td>
+                            {sr.certStatus === 'REVOKED'
+                              ? `${sr.revocationReason || 'UNSPECIFIED'}${sr.revocationTime ? ` (${sr.revocationTime})` : ''}`
+                              : (sr.unknownReason || 'Fresh within [thisUpdate, nextUpdate]')}
+                          </Table.Td>
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
+                </Box>
+              )}
 
               {/* Detail rows */}
               <Stack gap={0} mb="md">
