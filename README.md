@@ -142,7 +142,7 @@ The subsystem starts with **zero static or pre-seeded keys/certificates** (`init
   - Self-healing replay (`POST /api/v1/admin/reconciliation/replay`) publishes a `REPLAY_EVENTS` command to queue `kms.reconciliation.request` (`incert.reconciliation.request.v1`) so KMS re-publishes missing/failed events over RabbitMQ without any REST call.
 - **Live Audit UI**: `InboxAuditPage` polls every **3 seconds** (with a `Live Auto-Refresh (3s)` toggle), shows Outbox vs. Inbox totals, and provides a **Replay via RabbitMQ** action.
 
-> For a complete reference of every feature, operational flow, and edge case, see [docs/FUNCTIONALITY_AND_CASES.md](./docs/FUNCTIONALITY_AND_CASES.md).
+> For a complete reference of every feature, operational flow, and architecture blueprint, see [docs/workflows/CORE_WORKFLOWS.md](./docs/workflows/CORE_WORKFLOWS.md) and [docs/blueprint/ARCHITECTURE_BLUEPRINT.md](./docs/blueprint/ARCHITECTURE_BLUEPRINT.md).
 
 ---
 
