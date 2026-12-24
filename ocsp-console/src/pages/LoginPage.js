@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Container, Paper, Title, Text, TextInput, PasswordInput, Button, Alert, Group, Stack, ThemeIcon, Badge, Box, Divider, } from '@mantine/core';
 import { IconLock, IconUser, IconShieldLock, IconAlertCircle, IconArrowRight, IconBrandOauth, IconCertificate, IconBolt, } from '@tabler/icons-react';
 import { useAuth } from '../context/AuthContext';
+import { extractApiErrorMessage } from '../api/errorHandler';
 /**
  * Login page. The flow is dictated by how the responder is deployed:
  *  - mTLS enabled       -> tries/offers browser client certificate auth, falling back to mode login
@@ -101,8 +102,7 @@ export const LoginPage = () => {
             navigate(from, { replace: true });
         }
         catch (err) {
-            const axiosMsg = err?.response?.data?.message;
-            setError(axiosMsg ?? (err instanceof Error ? err.message : 'Authentication failed'));
+            setError(extractApiErrorMessage(err, 'Authentication failed'));
         }
         finally {
             setLoading(false);
@@ -110,62 +110,61 @@ export const LoginPage = () => {
     };
     return (<Box style={{
             minHeight: '100vh',
-            backgroundColor: 'var(--mantine-color-dark-8)',
-            backgroundImage: 'radial-gradient(circle at 50% 25%, rgba(99, 102, 241, 0.12) 0%, transparent 60%)',
+            backgroundColor: 'var(--mantine-color-dark-7)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             padding: '24px',
         }}>
-      <Container size={440} style={{ width: '100%' }}>
+      <Container size={420} style={{ width: '100%' }}>
         <Stack align="center" gap="xs" mb="lg">
-          <ThemeIcon size={56} radius="xl" variant="gradient" gradient={isKeycloak ? { from: 'orange.6', to: 'red.6' } : { from: 'indigo.6', to: 'violet.6' }}>
-            {isKeycloak ? <IconBrandOauth size={30} stroke={1.8}/> : <IconShieldLock size={30} stroke={1.8}/>}
+          <ThemeIcon size={48} radius="md" variant="filled" color={isKeycloak ? 'orange' : 'indigo'}>
+            {isKeycloak ? <IconBrandOauth size={26} stroke={1.8}/> : <IconShieldLock size={26} stroke={1.8}/>}
           </ThemeIcon>
-          <Title order={2} fw={800} c="white" ta="center">
+          <Title order={2} fw={600} c="white" ta="center">
             OCSP Admin Console
           </Title>
           <Text c="dimmed" size="sm" ta="center">
-            Sign in to continue
+            Incert Validation Authority
           </Text>
           <Group gap="xs" mt={4}>
-            <Badge variant="dot" color={isTlsActive ? 'teal' : 'gray'} size="md">
-              {isTlsActive ? 'Secure connection (TLS)' : 'TLS not enabled'}
+            <Badge variant="dot" color={isTlsActive ? 'teal' : 'gray'} size="sm">
+              {isTlsActive ? 'TLS Active' : 'TLS Disabled'}
             </Badge>
             {isMtlsEnabled && (
-              <Badge variant="light" color="teal" size="md">
+              <Badge variant="light" color="teal" size="sm">
                 mTLS Client Cert Enabled
               </Badge>
             )}
           </Group>
         </Stack>
 
-        <Paper withBorder shadow="xl" p="xl" radius="lg" style={{ backgroundColor: 'var(--mantine-color-dark-7)', borderColor: 'var(--mantine-color-dark-4)' }}>
-          {error && (<Alert icon={<IconAlertCircle size={18}/>} title="Access Denied" color="red" variant="light" mb="md" radius="md">
+        <Paper withBorder shadow="sm" p="xl" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', borderColor: 'var(--mantine-color-dark-4)' }}>
+          {error && (<Alert icon={<IconAlertCircle size={18}/>} title="Access Denied" color="red" variant="light" mb="md">
               {error}
             </Alert>)}
 
           {isMtlsEnabled && (
             <Stack gap="sm" mb="md">
               {mtlsInfo && (
-                <Alert icon={<IconCertificate size={18}/>} title="Client Certificate (mTLS)" color="teal" variant="light" radius="md">
+                <Alert icon={<IconCertificate size={18}/>} title="Client Certificate (mTLS)" color="teal" variant="light">
                   {mtlsInfo}
                 </Alert>
               )}
-              <Button fullWidth size="md" radius="md" loading={mtlsLoading} variant="gradient" gradient={{ from: 'teal.6', to: 'cyan.6' }} leftSection={<IconCertificate size={20}/>} rightSection={<IconArrowRight size={16}/>} onClick={handleMtlsLogin}>
+              <Button fullWidth size="md" loading={mtlsLoading} color="teal" leftSection={<IconCertificate size={18}/>} rightSection={<IconArrowRight size={16}/>} onClick={handleMtlsLogin}>
                 Sign in with Browser Certificate (mTLS)
               </Button>
               <Divider label={isKeycloak ? 'or continue with Keycloak' : 'or sign in with username & password'} labelPosition="center" my="xs" />
             </Stack>
           )}
 
-          {isKeycloak ? (<Button fullWidth size="lg" radius="md" loading={loading} variant="gradient" gradient={{ from: 'orange.6', to: 'red.6' }} leftSection={<IconBrandOauth size={22}/>} rightSection={<IconArrowRight size={18}/>} onClick={redirectToKeycloak}>
+          {isKeycloak ? (<Button fullWidth size="md" loading={loading} color="orange" leftSection={<IconBrandOauth size={20}/>} rightSection={<IconArrowRight size={16}/>} onClick={redirectToKeycloak}>
               Sign in with Keycloak
             </Button>) : (<form onSubmit={handleSubmit}>
               <Stack gap="sm">
                 <TextInput label="Username" leftSection={<IconUser size={16}/>} value={username} onChange={(e) => setUsername(e.currentTarget.value)} autoComplete="username" required/>
                 <PasswordInput label="Password" leftSection={<IconLock size={16}/>} value={password} onChange={(e) => setPassword(e.currentTarget.value)} autoComplete="current-password" required/>
-                <Button type="submit" fullWidth mt="md" size="md" radius="md" loading={loading} variant="gradient" gradient={{ from: 'indigo.6', to: 'violet.6' }} rightSection={<IconArrowRight size={18}/>}>
+                <Button type="submit" fullWidth mt="md" size="md" loading={loading} color="indigo" rightSection={<IconArrowRight size={16}/>}>
                   Sign In
                 </Button>
               </Stack>

@@ -492,10 +492,11 @@ export const SigningCertificatesPage = () => {
             {success}
           </Alert>)}
 
-        {/* Hero Card: Active Signing Certificates */}
+        {/* Active Signing Certificates Summary */}
         {activeCerts.length > 0 && (<Paper withBorder p="lg" radius="md" style={{
-                background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.1) 0%, rgba(99, 102, 241, 0.08) 100%)',
+                backgroundColor: 'var(--mantine-color-dark-6)',
                 borderColor: 'rgba(34, 197, 94, 0.35)',
+                borderLeft: '4px solid var(--mantine-color-teal-5)',
             }}>
             <Group justify="space-between" mb="xs">
               <Group gap="xs">

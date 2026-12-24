@@ -3,6 +3,8 @@ import { Container, Paper, Title, Text, Group, Stack, Button, Badge, Table, Acti
 import { IconUsers, IconPlus, IconRefresh, IconEdit, IconTrash, IconAlertCircle, IconShieldCheck, IconLock, IconUser, IconMail, IconId, IconKey, IconCertificate, } from '@tabler/icons-react';
 import { getUsers, getRoles, createUser, updateUser, resetUserPassword, deleteUser, getUserCertificates, assignUserCertificate, removeUserCertificate } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { extractApiErrorMessage } from '../api/errorHandler';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 export const UserManagementPage = () => {
     const { user: currentUser, authConfig } = useAuth();
@@ -221,17 +223,24 @@ export const UserManagementPage = () => {
         }
     };
 
-    const handleDelete = async (u) => {
-        if (!window.confirm(`Soft-delete user '${u.username}'?`)) return;
+    const [confirmDeleteUser, setConfirmDeleteUser] = useState(null);
+
+    const handleDelete = (u) => {
+        setConfirmDeleteUser(u);
+    };
+
+    const confirmDelete = async () => {
+        if (!confirmDeleteUser) return;
         try {
             setSaving(true);
             setError(null);
             setSuccess(null);
-            await deleteUser(u.id);
-            setSuccess(`User '${u.username}' soft-deleted.`);
+            await deleteUser(confirmDeleteUser.id);
+            setSuccess(`User '${confirmDeleteUser.username}' soft-deleted.`);
+            setConfirmDeleteUser(null);
             await fetchAll();
         } catch (err) {
-            setError(err?.response?.data?.error || err?.message || 'Failed to delete user');
+            setError(extractApiErrorMessage(err, 'Failed to delete user'));
         } finally {
             setSaving(false);
         }
@@ -522,6 +531,16 @@ export const UserManagementPage = () => {
                     </form>
                 </Stack>
             </Modal>
+
+            <ConfirmDialog
+                opened={Boolean(confirmDeleteUser)}
+                onClose={() => setConfirmDeleteUser(null)}
+                onConfirm={confirmDelete}
+                title="Soft-Delete User"
+                message={confirmDeleteUser ? `Soft-delete user '${confirmDeleteUser.username}'? Their audit history will be preserved.` : ''}
+                confirmLabel="Soft-Delete"
+                loading={saving}
+            />
         </Container>
     );
 };

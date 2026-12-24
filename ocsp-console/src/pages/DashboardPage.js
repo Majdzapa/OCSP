@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Card, SimpleGrid, Grid, Text, Title, Badge, Group, Stack, Alert, Skeleton, Progress, Box, } from '@mantine/core';
-import { IconAlertCircle } from '@tabler/icons-react';
+import { Card, SimpleGrid, Grid, Text, Badge, Group, Stack, Progress, Box, } from '@mantine/core';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, } from 'recharts';
 import { useDashboardStats } from '../hooks/useDashboardStats';
+import { PageHeader } from '../components/PageHeader';
+import { ErrorAlert } from '../components/StateViews';
 function useTelemetryHistory(stats, size = 16) {
     const [history, setHistory] = useState(() => Array.from({ length: size }, (_, i) => ({
         time: `-${(size - i) * 5}s`,
@@ -29,26 +30,25 @@ function useTelemetryHistory(stats, size = 16) {
     }, [stats]);
     return history;
 }
-function StatCard({ title, value, subtitle, accent = '#6366f1', progress }) {
-    return (<Card padding="lg" radius="md" style={{
-            backgroundColor: 'var(--mantine-color-dark-6)',
-            border: '1px solid var(--mantine-color-dark-4)',
-        }}>
-      <Text fz="xs" tt="uppercase" fw={700} c="dimmed">
-        {title}
-      </Text>
-      <Text fz={32} fw={700} lh={1.2} my={4} style={{
-            background: `linear-gradient(135deg, ${accent}, #e2e8f0)`,
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-        }}>
-        {value}
-      </Text>
-      {subtitle && (<Text fz="xs" c="dimmed">
-          {subtitle}
-        </Text>)}
-      {progress !== undefined && (<Progress value={progress * 100} size="sm" mt="xs" color="indigo" radius="xl"/>)}
-    </Card>);
+function StatCard({ title, value, subtitle, accent = '#f1f5f9', progress }) {
+    return (
+        <Card padding="md" radius="md">
+            <Text fz="xs" tt="uppercase" fw={600} c="dimmed" style={{ letterSpacing: '0.04em' }}>
+                {title}
+            </Text>
+            <Text fz={28} fw={600} lh={1.2} my={6} c={accent} className="tabular-nums">
+                {value}
+            </Text>
+            {subtitle && (
+                <Text fz="xs" c="dimmed">
+                    {subtitle}
+                </Text>
+            )}
+            {progress !== undefined && (
+                <Progress value={progress * 100} size="xs" mt="sm" color="indigo" radius="sm" />
+            )}
+        </Card>
+    );
 }
 // ---------------------------------------------------------------------------
 // Dashboard Page
@@ -57,18 +57,19 @@ export function DashboardPage() {
     const { stats, loading, error } = useDashboardStats(5_000);
     const chartData = useTelemetryHistory(stats, 16);
     if (error) {
-        return (<Alert icon={<IconAlertCircle size={16}/>} title="Error" color="red" my="md">
-        Failed to load dashboard: {error}. Check that the Admin API is reachable.
-      </Alert>);
+        return (
+            <ErrorAlert
+                title="Dashboard unavailable"
+                message={`Failed to load dashboard: ${error}. Check that the Admin API is reachable.`}
+            />
+        );
     }
-    return (<Stack gap="lg">
-      {/* Page header */}
-      <Box>
-        <Title order={2} fw={700}>Dashboard</Title>
-        <Text fz="sm" c="dimmed" mt={4}>
-          Real-time OCSP responder health, signing metrics &amp; topology
-        </Text>
-      </Box>
+    return (
+        <Stack gap="lg">
+            <PageHeader
+                title="Dashboard"
+                subtitle="Real-time OCSP responder health, signing latency, and cluster topology"
+            />
 
       {/* KPI row */}
       <SimpleGrid cols={{ base: 1, sm: 2, md: 3, lg: 4 }} spacing="md">

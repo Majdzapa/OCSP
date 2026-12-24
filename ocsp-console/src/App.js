@@ -111,14 +111,14 @@ function MainLayout() {
                             aria-label="Toggle navigation"
                             size="sm"
                         />
-                        <ThemeIcon size={28} radius="md" variant="gradient" gradient={{ from: 'indigo', to: 'violet' }}>
+                        <ThemeIcon size={28} radius="sm" variant="filled" color="indigo">
                             <IconShieldLock size={16} />
                         </ThemeIcon>
-                        <Text fw={700} fz="sm" c="white">OCSP Console</Text>
+                        <Text fw={600} fz="sm" c="white">OCSP Console</Text>
                     </Group>
-                    <Group gap={6} px="xs" py={3} bg="var(--mantine-color-dark-5)" style={{ borderRadius: 6 }}>
-                        <IconCircleFilled size={8} color="var(--mantine-color-teal-5)" />
-                        <Text fz="11px" c="dimmed">
+                    <Group gap={6} px="xs" py={3} bg="var(--mantine-color-dark-5)" style={{ borderRadius: 4, border: '1px solid var(--mantine-color-dark-4)' }}>
+                        <IconCircleFilled size={7} color="var(--mantine-color-teal-5)" />
+                        <Text fz="11px" c="dimmed" className="tabular-nums">
                             {stats ? `${(stats.requestsPerSecond ?? 0).toFixed(1)} req/s` : 'Connecting...'}
                         </Text>
                     </Group>
@@ -130,15 +130,15 @@ function MainLayout() {
                 {/* 1. Brand & Live Status */}
                 <AppShell.Section>
                     <Group gap="sm" mb="sm">
-                        <ThemeIcon size={36} radius="md" variant="gradient" gradient={{ from: 'indigo', to: 'violet' }}>
-                            <IconShieldLock size={20} />
+                        <ThemeIcon size={34} radius="sm" variant="filled" color="indigo">
+                            <IconShieldLock size={18} />
                         </ThemeIcon>
                         <Box>
-                            <Text fw={700} fz="sm" lh={1.2} c="white">
+                            <Text fw={600} fz="sm" lh={1.2} c="white">
                                 OCSP Console
                             </Text>
                             <Text fz="xs" c="dimmed">
-                                Incert Private CA
+                                Incert Validation Authority
                             </Text>
                         </Box>
                     </Group>
@@ -149,15 +149,17 @@ function MainLayout() {
                         py={6}
                         bg="var(--mantine-color-dark-5)"
                         style={{
-                            borderRadius: 8,
+                            borderRadius: 6,
                             border: '1px solid var(--mantine-color-dark-4)',
                         }}
                     >
-                        <Group gap="xs">
-                            <IconCircleFilled size={8} color="var(--mantine-color-teal-5)" />
-                            <Text fz="xs" fw={600} c="teal.3">LIVE</Text>
+                        <Group gap={6}>
+                            <IconCircleFilled size={7} color={stats ? 'var(--mantine-color-teal-5)' : 'var(--mantine-color-yellow-5)'} />
+                            <Text fz="xs" fw={600} c={stats ? 'teal.4' : 'yellow.4'}>
+                                {stats ? 'Online' : 'Syncing'}
+                            </Text>
                         </Group>
-                        <Text fz="xs" c="dimmed">
+                        <Text fz="xs" c="dimmed" className="tabular-nums">
                             {stats ? `${(stats.requestsPerSecond ?? 0).toFixed(1)} req/s` : 'Connecting...'}
                         </Text>
                     </Group>

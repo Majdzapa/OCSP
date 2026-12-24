@@ -4,6 +4,7 @@ import { Box, Title, Text, Card, Grid, Paper, TextInput, Textarea, Button, Badge
 import { IconSearch, IconShieldCheck, IconShieldX, IconHelp, IconCopy, IconKey, IconBolt, IconGauge, IconCpu, IconTerminal2, IconAlertCircle, IconCheck, IconShieldLock, IconLogin, IconArrowLeft, } from '@tabler/icons-react';
 import { checkCertStatus, testOcspRequest, getReplicatedCertificates, getClientPresets, } from '../api/client';
 import { InfoTooltip } from '../components/InfoTooltip';
+import { DetailRow } from '../components/StateViews';
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -33,20 +34,6 @@ function StatusBadge({ status, }) {
     return (<Badge leftSection={entry.icon} color={entry.color} variant="filled" size="lg" radius="sm">
       {entry.label}
     </Badge>);
-}
-function DetailRow({ label, value, mono = false, }) {
-    if (value === null || value === undefined || value === '')
-        return null;
-    return (<Group justify="space-between" align="flex-start" wrap="wrap" gap={4} py={8} style={{
-            borderBottom: '1px solid var(--mantine-color-dark-4)',
-        }}>
-      <Text fz="sm" c="dimmed" style={{ minWidth: 120 }}>
-        {label}
-      </Text>
-      <Text fz={mono ? 'xs' : 'sm'} ff={mono ? "'JetBrains Mono', monospace" : 'inherit'} style={{ wordBreak: 'break-all' }}>
-        {value}
-      </Text>
-    </Group>);
 }
 // ---------------------------------------------------------------------------
 // Main page
@@ -183,8 +170,8 @@ export function CertCheckerPage({ publicMode = false }) {
         <Box>
           <Group gap="sm">
             {publicMode && (
-              <ThemeIcon size={36} radius="md" variant="gradient" gradient={{ from: 'teal.6', to: 'indigo.6' }}>
-                <IconShieldLock size={20} />
+              <ThemeIcon size={34} radius="sm" variant="filled" color="teal">
+                <IconShieldLock size={18} />
               </ThemeIcon>
             )}
             <Box>
@@ -220,8 +207,8 @@ export function CertCheckerPage({ publicMode = false }) {
               </Button>
             ) : (
               <Button
-                variant="gradient"
-                gradient={{ from: 'indigo.6', to: 'violet.6' }}
+                variant="filled"
+                color="indigo"
                 size="sm"
                 leftSection={<IconLogin size={16} />}
                 onClick={() => navigate('/login')}
@@ -371,9 +358,7 @@ export function CertCheckerPage({ publicMode = false }) {
             </Grid>
 
             <Group justify="flex-end" mt="lg">
-              <Button size="md" onClick={handleRunOcspTest} disabled={testLoading || (batchMode ? parseBatchSerials(batchSerials).length === 0 : !testSerial.trim())} loading={testLoading} leftSection={<IconBolt size={18}/>} style={{
-            background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-        }}>
+              <Button size="md" color="indigo" onClick={handleRunOcspTest} disabled={testLoading || (batchMode ? parseBatchSerials(batchSerials).length === 0 : !testSerial.trim())} loading={testLoading} leftSection={<IconBolt size={18}/>}>
                 {batchMode ? `Send Multi-CertID OCSP Request (${parseBatchSerials(batchSerials).length})` : 'Send OCSP Request'}
               </Button>
             </Group>
@@ -610,10 +595,7 @@ export function CertCheckerPage({ publicMode = false }) {
             },
         }}/>
               </Box>
-              <Button id="check-cert-btn" onClick={handleCheck} disabled={loading || !serial.trim()} loading={loading} leftSection={<IconSearch size={16}/>} mt={24} style={{
-            background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-            minWidth: 140,
-        }}>
+              <Button id="check-cert-btn" color="indigo" onClick={handleCheck} disabled={loading || !serial.trim()} loading={loading} leftSection={<IconSearch size={16}/>} mt={24} miw={140}>
                 Check Status
               </Button>
             </Group>

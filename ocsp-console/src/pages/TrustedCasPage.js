@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Container, Paper, Title, Text, Group, Stack, Button, Badge, Table, ActionIcon, Modal, TextInput, Textarea, Switch, Alert, Loader, Tooltip, } from '@mantine/core';
 import { IconShieldCheck, IconPlus, IconRefresh, IconTrash, IconAlertCircle, IconCertificate, } from '@tabler/icons-react';
 import { getTrustedCas, importTrustedCa, toggleTrustedCa, deleteTrustedCa } from '../api/client';
+import { extractApiErrorMessage } from '../api/errorHandler';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 
 export const TrustedCasPage = () => {
@@ -18,6 +20,7 @@ export const TrustedCasPage = () => {
     const [importOpen, setImportOpen] = useState(false);
     const [alias, setAlias] = useState('');
     const [certificatePem, setCertificatePem] = useState('');
+    const [confirmDeleteCa, setConfirmDeleteCa] = useState(null);
 
     const fetchCas = async () => {
         try {
@@ -69,16 +72,21 @@ export const TrustedCasPage = () => {
         }
     };
 
-    const handleDelete = async (ca) => {
-        if (!window.confirm(`Remove Trusted CA '${ca.alias}' from truststore?`)) return;
+    const handleDelete = (ca) => {
+        setConfirmDeleteCa(ca);
+    };
+
+    const confirmDelete = async () => {
+        if (!confirmDeleteCa) return;
         try {
             setSaving(true);
             setError(null);
-            await deleteTrustedCa(ca.id);
-            setSuccess(`Trusted CA '${ca.alias}' removed and truststore hot-reloaded.`);
+            await deleteTrustedCa(confirmDeleteCa.id);
+            setSuccess(`Trusted CA '${confirmDeleteCa.alias}' removed and truststore hot-reloaded.`);
+            setConfirmDeleteCa(null);
             await fetchCas();
         } catch (err) {
-            setError(err?.response?.data?.error || err?.message || 'Failed to delete Trusted CA');
+            setError(extractApiErrorMessage(err, 'Failed to delete Trusted CA'));
         } finally {
             setSaving(false);
         }
@@ -224,6 +232,16 @@ export const TrustedCasPage = () => {
                     </Stack>
                 </form>
             </Modal>
+
+            <ConfirmDialog
+                opened={Boolean(confirmDeleteCa)}
+                onClose={() => setConfirmDeleteCa(null)}
+                onConfirm={confirmDelete}
+                title="Remove Trusted CA"
+                message={confirmDeleteCa ? `Remove Trusted CA '${confirmDeleteCa.alias}' from the mTLS truststore?` : ''}
+                confirmLabel="Remove CA"
+                loading={saving}
+            />
         </Container>
     );
 };
