@@ -24,29 +24,16 @@ export const mantineTheme = createTheme({
         fontWeight: '600',
     },
     shadows: {
-        xs: '0 1px 2px rgba(0, 0, 0, 0.24)',
-        sm: '0 2px 6px rgba(0, 0, 0, 0.28)',
-        md: '0 4px 16px rgba(0, 0, 0, 0.32)',
-        xl: '0 10px 28px rgba(0, 0, 0, 0.4)',
+        xs: '0 1px 2px rgba(15, 23, 42, 0.08)',
+        sm: '0 2px 6px rgba(15, 23, 42, 0.12)',
+        md: '0 4px 16px rgba(15, 23, 42, 0.16)',
+        xl: '0 10px 28px rgba(15, 23, 42, 0.22)',
     },
     components: {
         Card: {
             defaultProps: {
                 radius: 'md',
                 withBorder: true,
-            },
-            styles: {
-                root: {
-                    backgroundColor: 'var(--mantine-color-dark-6)',
-                    borderColor: 'var(--mantine-color-dark-4)',
-                },
-            },
-        },
-        Paper: {
-            styles: {
-                root: {
-                    borderColor: 'var(--mantine-color-dark-4)',
-                },
             },
         },
         Table: {
@@ -56,16 +43,15 @@ export const mantineTheme = createTheme({
             },
             styles: {
                 th: {
-                    fontSize: '0.75rem',
+                    fontSize: '0.74rem',
                     fontWeight: 600,
                     textTransform: 'uppercase',
                     letterSpacing: '0.04em',
-                    color: 'var(--mantine-color-dark-1)',
-                    borderBottomColor: 'var(--mantine-color-dark-4)',
+                    color: 'var(--mantine-color-dimmed)',
+                    whiteSpace: 'nowrap',
                 },
                 td: {
-                    borderBottomColor: 'var(--mantine-color-dark-4)',
-                    fontSize: '0.85rem',
+                    fontSize: '0.84rem',
                 },
             },
         },
@@ -73,16 +59,6 @@ export const mantineTheme = createTheme({
             defaultProps: {
                 radius: 'md',
                 centered: true,
-            },
-            styles: {
-                content: {
-                    backgroundColor: 'var(--mantine-color-dark-6)',
-                    border: '1px solid var(--mantine-color-dark-4)',
-                },
-                header: {
-                    backgroundColor: 'var(--mantine-color-dark-6)',
-                    borderBottom: '1px solid var(--mantine-color-dark-4)',
-                },
             },
         },
         Button: {
@@ -98,6 +74,11 @@ export const mantineTheme = createTheme({
         Badge: {
             defaultProps: {
                 radius: 'sm',
+            },
+            styles: {
+                root: {
+                    flexShrink: 0,
+                },
             },
         },
     },

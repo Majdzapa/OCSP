@@ -648,22 +648,15 @@ export const SignersPage = () => {
         <Container size="xl" py="md">
             <Stack gap="md">
                 {/* Header */}
-                <Group justify="space-between" align="flex-start" wrap="wrap">
+                <Group justify="space-between" align="flex-end" wrap="wrap" gap="md">
                     <Box>
                         <Group gap="xs">
-                            <ThemeIcon size={34} radius="md" variant="gradient" gradient={{ from: 'indigo', to: 'cyan' }}>
-                                <IconKey size={20} />
-                            </ThemeIcon>
-                            <Box>
-                                <Group gap="xs">
-                                    <Title order={2} c="white" lh={1.1}>OCSP Signers &amp; Crypto Tokens</Title>
-                                    <Badge color="indigo" variant="light" size="sm">EJBCA KEY BINDING MODEL</Badge>
-                                </Group>
-                                <Text c="dimmed" size="xs" mt={3}>
-                                    Manage HSM Crypto Tokens, inspect every key&apos;s live status (max 1 active key per token), and bind OCSP Signers with zero idle HSM scans.
-                                </Text>
-                            </Box>
+                            <Title order={2} fw={600} lh={1.2}>OCSP Signers &amp; Crypto Tokens</Title>
+                            <Badge color="indigo" variant="light" size="sm">Key Binding Model</Badge>
                         </Group>
+                        <Text c="dimmed" size="sm" mt={4}>
+                            Manage HSM Crypto Tokens, inspect every key&apos;s live status (max 1 active key per token), and bind OCSP Signers with zero idle HSM scans.
+                        </Text>
                     </Box>
                     <Group gap="xs">
                         <Button variant="default" size="sm" leftSection={<IconRefresh size={15} />} onClick={fetchAll} loading={loading}>
@@ -671,8 +664,7 @@ export const SignersPage = () => {
                         </Button>
                         {canOperate && (
                             <Button
-                                variant="gradient"
-                                gradient={{ from: 'indigo.6', to: 'violet.6' }}
+                                color="indigo"
                                 size="sm"
                                 leftSection={<IconPlus size={15} />}
                                 onClick={() => openCreate()}
@@ -696,23 +688,23 @@ export const SignersPage = () => {
 
                 {/* KPI Summary Row */}
                 <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-                    <Card withBorder p="sm" radius="md" style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}>
+                    <Card withBorder p="md" radius="md">
                         <Group justify="space-between">
-                            <Text size="xs" c="dimmed" tt="uppercase" fw={700}>Crypto Tokens</Text>
-                            <IconCpu size={16} color="#38bdf8" />
+                            <Text size="xs" c="dimmed" tt="uppercase" fw={600}>Crypto Tokens</Text>
+                            <IconCpu size={16} color="var(--mantine-color-cyan-5)" />
                         </Group>
                         <Group gap="xs" align="baseline" mt={4}>
-                            <Text fz={24} fw={700} c={stats.activeTokens > 0 ? 'teal.4' : 'orange.4'}>
+                            <Text fz={24} fw={600} className="tabular-nums" c={stats.activeTokens > 0 ? 'teal.5' : 'orange.5'}>
                                 {stats.activeTokens} / {stats.totalTokens}
                             </Text>
                             <Text size="xs" c="dimmed">active (unlocked)</Text>
                         </Group>
                     </Card>
 
-                    <Card withBorder p="sm" radius="md" style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}>
+                    <Card withBorder p="md" radius="md">
                         <Group justify="space-between">
-                            <Text size="xs" c="dimmed" tt="uppercase" fw={700}>Token Keys (ocsp_keys)</Text>
-                            <IconKey size={16} color="#818cf8" />
+                            <Text size="xs" c="dimmed" tt="uppercase" fw={600}>Token Keys (ocsp_keys)</Text>
+                            <IconKey size={16} color="var(--mantine-color-indigo-5)" />
                         </Group>
                         <Group gap={6} mt={6} wrap="wrap">
                             <Badge color="green" variant="filled" size="sm">{stats.activeKeys} Active</Badge>
@@ -721,13 +713,13 @@ export const SignersPage = () => {
                         </Group>
                     </Card>
 
-                    <Card withBorder p="sm" radius="md" style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}>
+                    <Card withBorder p="md" radius="md">
                         <Group justify="space-between">
-                            <Text size="xs" c="dimmed" tt="uppercase" fw={700}>OCSP Signers (Key Bindings)</Text>
-                            <IconShieldCheck size={16} color="#22c55e" />
+                            <Text size="xs" c="dimmed" tt="uppercase" fw={600}>OCSP Signers (Key Bindings)</Text>
+                            <IconShieldCheck size={16} color="var(--mantine-color-teal-5)" />
                         </Group>
                         <Group gap="xs" align="baseline" mt={4}>
-                            <Text fz={24} fw={700} c="white">
+                            <Text fz={24} fw={600} className="tabular-nums">
                                 {stats.activeSigners} / {stats.totalSigners}
                             </Text>
                             <Text size="xs" c="dimmed">
@@ -737,21 +729,21 @@ export const SignersPage = () => {
                     </Card>
                 </SimpleGrid>
 
-                {/* Live Crypto Tokens Quick Bar (always visible) */}
+                {/* Live Crypto Tokens Grid */}
                 {devices.length > 0 && (
-                    <Paper withBorder p="sm" radius="md" style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)' }}>
-                        <Group justify="space-between" mb="xs">
+                    <Card withBorder p="md" radius="md">
+                        <Group justify="space-between" mb="sm" wrap="wrap" gap="xs">
                             <Group gap="xs">
-                                <IconCpu size={16} color="#38bdf8" />
-                                <Text size="xs" fw={700} tt="uppercase" c="dimmed">
+                                <IconCpu size={16} color="var(--mantine-color-cyan-5)" />
+                                <Text size="xs" fw={600} tt="uppercase" c="dimmed">
                                     HSM Crypto Tokens ({devices.length}) — Deactivating a token disables all keys inside it
                                 </Text>
                             </Group>
-                            <Button size="compact-xs" variant="subtle" color="cyan" onClick={() => setActiveTab('tokens')}>
+                            <Button size="compact-xs" variant="subtle" color="indigo" onClick={() => setActiveTab('tokens')}>
                                 Inspect All Tokens &amp; Keys →
                             </Button>
                         </Group>
-                        <Group gap="xs" wrap="wrap">
+                        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="xs">
                             {devices.map((d) => {
                                 const isActive = d.activationState === 'ACTIVE';
                                 const tokenKeys = keysByTokenDeviceId.get(d.deviceId) || [];
@@ -761,38 +753,44 @@ export const SignersPage = () => {
                                         key={d.deviceId}
                                         withBorder
                                         px="sm"
-                                        py={6}
+                                        py={8}
                                         radius="sm"
                                         style={{
-                                            backgroundColor: isActive ? 'rgba(34, 197, 94, 0.08)' : 'rgba(249, 115, 22, 0.08)',
-                                            borderColor: isActive ? 'rgba(34, 197, 94, 0.35)' : 'rgba(249, 115, 22, 0.35)',
+                                            borderLeft: `3px solid ${isActive ? 'var(--mantine-color-teal-5)' : 'var(--mantine-color-orange-5)'}`,
                                         }}
                                     >
-                                        <Group gap="xs" wrap="nowrap">
-                                            <Badge size="xs" color={isActive ? 'green' : 'orange'} variant="dot">
-                                                {isActive ? 'ACTIVE' : 'DEACTIVATED'}
-                                            </Badge>
-                                            <Text size="xs" fw={700} c="white">{d.deviceId}</Text>
-                                            <Text size="xs" c="dimmed">
-                                                ({tokenKeys.length} key{tokenKeys.length === 1 ? '' : 's'}{isActive ? `, ${activeCount} active` : ' · disabled'})
-                                            </Text>
+                                        <Group justify="space-between" wrap="nowrap" gap="xs">
+                                            <Box style={{ minWidth: 0 }}>
+                                                <Group gap={6} wrap="nowrap">
+                                                    <Badge size="xs" color={isActive ? 'teal' : 'orange'} variant="dot">
+                                                        {isActive ? 'ACTIVE' : 'LOCKED'}
+                                                    </Badge>
+                                                    <Text size="xs" fw={600} truncate="end" title={d.deviceId}>
+                                                        {d.deviceId}
+                                                    </Text>
+                                                </Group>
+                                                <Text size="11px" c="dimmed" mt={2}>
+                                                    {tokenKeys.length} key{tokenKeys.length === 1 ? '' : 's'}
+                                                    {isActive ? ` · ${activeCount} active` : ' · disabled'}
+                                                </Text>
+                                            </Box>
                                             {isAdmin && (
                                                 isActive ? (
                                                     <Tooltip label="Deactivate (Lock) token — disables all keys in this token">
                                                         <ActionIcon
-                                                            size="xs"
-                                                            variant="subtle"
+                                                            size="sm"
+                                                            variant="light"
                                                             color="orange"
                                                             onClick={() => handleDeactivateToken(d.deviceId)}
                                                         >
-                                                            <IconLock size={13} />
+                                                            <IconLock size={14} />
                                                         </ActionIcon>
                                                     </Tooltip>
                                                 ) : (
                                                     <Button
                                                         size="compact-xs"
                                                         variant="light"
-                                                        color="green"
+                                                        color="teal"
                                                         leftSection={<IconLockOpen size={12} />}
                                                         onClick={() => { setUnlockPin(''); setUnlockDeviceId(d.deviceId); }}
                                                     >
@@ -804,8 +802,8 @@ export const SignersPage = () => {
                                     </Paper>
                                 );
                             })}
-                        </Group>
-                    </Paper>
+                        </SimpleGrid>
+                    </Card>
                 )}
 
                 {/* Main EJBCA-Style Tabs */}
@@ -829,23 +827,23 @@ export const SignersPage = () => {
                             <Paper withBorder p="xl" radius="md" ta="center">
                                 <Text c="dimmed" mb="md">No OCSP Signers configured yet.</Text>
                                 {canOperate && (
-                                    <Button variant="gradient" gradient={{ from: 'indigo.6', to: 'violet.6' }} leftSection={<IconPlus size={15} />} onClick={() => openCreate()}>
+                                    <Button color="indigo" leftSection={<IconPlus size={15} />} onClick={() => openCreate()}>
                                         Create First OCSP Signer
                                     </Button>
                                 )}
                             </Paper>
                         ) : (
-                            <Paper withBorder radius="md" p="xs" style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)' }}>
-                                <Table.ScrollContainer minWidth={960}>
+                            <Card withBorder radius="md" p={0}>
+                                <Table.ScrollContainer minWidth={1180}>
                                     <Table verticalSpacing="sm" highlightOnHover>
                                         <Table.Thead>
                                             <Table.Tr>
-                                                <Table.Th>Status</Table.Th>
-                                                <Table.Th>Signer (Key Binding)</Table.Th>
-                                                <Table.Th>Crypto Token(s)</Table.Th>
-                                                <Table.Th>Key &amp; Key Status</Table.Th>
-                                                <Table.Th>X.509 Certificate</Table.Th>
-                                                <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
+                                                <Table.Th miw={140}>Status</Table.Th>
+                                                <Table.Th miw={210}>Signer (Key Binding)</Table.Th>
+                                                <Table.Th miw={220}>Crypto Token(s)</Table.Th>
+                                                <Table.Th miw={250}>Key &amp; Key Status</Table.Th>
+                                                <Table.Th miw={180}>X.509 Certificate</Table.Th>
+                                                <Table.Th miw={180} style={{ textAlign: 'right' }}>Actions</Table.Th>
                                             </Table.Tr>
                                         </Table.Thead>
                                         <Table.Tbody>
@@ -874,16 +872,20 @@ export const SignersPage = () => {
 
                                                             <Table.Td>
                                                                 <Text
-                                                                    fw={700}
+                                                                    fw={600}
                                                                     size="sm"
-                                                                    c="indigo.3"
+                                                                    c="indigo.4"
                                                                     style={{ cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 }}
                                                                     onClick={() => navigate(`/signers/${s.id}`)}
                                                                 >
                                                                     {s.name}
                                                                 </Text>
-                                                                <Text size="xs" c="dimmed" lineClamp={1}>{s.subjectDn}</Text>
-                                                                <Code fz={10}>{s.code}</Code>
+                                                                <Text size="xs" c="dimmed" maw={200} truncate="end" title={s.subjectDn}>
+                                                                    {s.subjectDn}
+                                                                </Text>
+                                                                <Text size="11px" ff="var(--font-mono)" c="dimmed" maw={200} truncate="end" title={s.code}>
+                                                                    {s.code}
+                                                                </Text>
                                                             </Table.Td>
 
                                                             <Table.Td>
@@ -929,7 +931,7 @@ export const SignersPage = () => {
                                                                             Keys ({signerKeys.length})
                                                                         </Button>
                                                                     </Group>
-                                                                    <Text size="11px" c="dimmed" ff="monospace" lineClamp={1} title={s.keyLabel}>
+                                                                    <Text size="11px" c="dimmed" ff="var(--font-mono)" maw={230} truncate="end" title={s.keyLabel}>
                                                                         {s.keyLabel}
                                                                     </Text>
                                                                     <Group gap={5}>
@@ -1203,7 +1205,7 @@ export const SignersPage = () => {
                                         </Table.Tbody>
                                     </Table>
                                 </Table.ScrollContainer>
-                            </Paper>
+                            </Card>
                         )}
                     </Tabs.Panel>
 

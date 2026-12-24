@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate, NavLink as RouterNavLink, useLocation } from 'react-router-dom';
-import { AppShell, Box, Group, Stack, Text, ThemeIcon, Tooltip, Button, Badge, Avatar, Divider, NavLink as MantineNavLink, ScrollArea, Burger, Menu, UnstyledButton, } from '@mantine/core';
+import { AppShell, Box, Group, Stack, Text, ThemeIcon, Tooltip, Button, Badge, Avatar, Divider, NavLink as MantineNavLink, ScrollArea, Burger, Menu, UnstyledButton, ActionIcon, useMantineColorScheme, useComputedColorScheme, } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconDashboard, IconShieldX, IconCertificate, IconSearch, IconCircleFilled, IconLogout, IconExternalLink, IconInbox, IconBook, IconClock, IconUsers, IconShieldCheck, IconCpu, IconApps, IconChevronRight, IconShieldLock, IconApi, IconKey, } from '@tabler/icons-react';
+import { IconDashboard, IconShieldX, IconCertificate, IconSearch, IconCircleFilled, IconLogout, IconExternalLink, IconInbox, IconBook, IconClock, IconUsers, IconShieldCheck, IconCpu, IconApps, IconChevronRight, IconShieldLock, IconApi, IconKey, IconSun, IconMoon, } from '@tabler/icons-react';
 import { DashboardPage } from './pages/DashboardPage';
 import { RevocationFeed } from './pages/RevocationFeed';
 import { SigningCertificatesPage } from './pages/SigningCertificatesPage';
@@ -66,6 +66,10 @@ function MainLayout() {
     const { stats } = useDashboardStats(10_000);
     const location = useLocation();
     const [mobileOpened, { toggle: toggleMobile, close: closeMobile }] = useDisclosure(false);
+    const { setColorScheme } = useMantineColorScheme();
+    const computedColorScheme = useComputedColorScheme('dark', { getInitialValueInEffect: true });
+    const isDark = computedColorScheme === 'dark';
+    const toggleColorScheme = () => setColorScheme(isDark ? 'light' : 'dark');
 
     const roleNames = (user?.roles ?? []).map((r) => typeof r === 'string' ? r : (r?.authority ?? ''));
     const isAdmin = roleNames.includes('ROLE_ADMIN');
@@ -87,18 +91,18 @@ function MainLayout() {
             padding={{ base: 'xs', sm: 'md' }}
             styles={{
                 header: {
-                    backgroundColor: 'var(--mantine-color-dark-6)',
-                    borderBottom: '1px solid var(--mantine-color-dark-4)',
+                    backgroundColor: isDark ? 'var(--mantine-color-dark-6)' : 'var(--mantine-color-white)',
+                    borderBottom: '1px solid var(--mantine-color-default-border)',
                 },
                 main: {
-                    backgroundColor: 'var(--mantine-color-dark-7)',
+                    backgroundColor: 'var(--mantine-color-body)',
                     minHeight: '100vh',
-                    color: 'var(--mantine-color-dark-0)',
+                    color: 'var(--mantine-color-text)',
                     overflowX: 'hidden',
                 },
                 navbar: {
-                    backgroundColor: 'var(--mantine-color-dark-6)',
-                    borderRight: '1px solid var(--mantine-color-dark-4)',
+                    backgroundColor: isDark ? 'var(--mantine-color-dark-6)' : 'var(--mantine-color-gray-0)',
+                    borderRight: '1px solid var(--mantine-color-default-border)',
                 },
             }}
         >
@@ -115,13 +119,18 @@ function MainLayout() {
                         <ThemeIcon size={28} radius="sm" variant="filled" color="indigo">
                             <IconShieldLock size={16} />
                         </ThemeIcon>
-                        <Text fw={600} fz="sm" c="white">OCSP Console</Text>
+                        <Text fw={600} fz="sm">OCSP Console</Text>
                     </Group>
-                    <Group gap={6} px="xs" py={3} bg="var(--mantine-color-dark-5)" style={{ borderRadius: 4, border: '1px solid var(--mantine-color-dark-4)' }}>
-                        <IconCircleFilled size={7} color="var(--mantine-color-teal-5)" />
-                        <Text fz="11px" c="dimmed" className="tabular-nums">
-                            {stats ? `${(stats.requestsPerSecond ?? 0).toFixed(1)} req/s` : 'Connecting...'}
-                        </Text>
+                    <Group gap="xs">
+                        <ActionIcon variant="default" size="sm" onClick={toggleColorScheme} aria-label="Toggle color scheme">
+                            {isDark ? <IconSun size={14} /> : <IconMoon size={14} />}
+                        </ActionIcon>
+                        <Group gap={6} px="xs" py={3} style={{ borderRadius: 4, border: '1px solid var(--mantine-color-default-border)' }}>
+                            <IconCircleFilled size={7} color="var(--mantine-color-teal-5)" />
+                            <Text fz="11px" c="dimmed" className="tabular-nums">
+                                {stats ? `${(stats.requestsPerSecond ?? 0).toFixed(1)} req/s` : 'Connecting...'}
+                            </Text>
+                        </Group>
                     </Group>
                 </Group>
             </AppShell.Header>
@@ -130,28 +139,40 @@ function MainLayout() {
             <AppShell.Navbar p="md">
                 {/* 1. Brand & Live Status */}
                 <AppShell.Section>
-                    <Group gap="sm" mb="sm">
-                        <ThemeIcon size={34} radius="sm" variant="filled" color="indigo">
-                            <IconShieldLock size={18} />
-                        </ThemeIcon>
-                        <Box>
-                            <Text fw={600} fz="sm" lh={1.2} c="white">
-                                OCSP Console
-                            </Text>
-                            <Text fz="xs" c="dimmed">
-                                Incert Validation Authority
-                            </Text>
-                        </Box>
+                    <Group justify="space-between" mb="sm">
+                        <Group gap="sm">
+                            <ThemeIcon size={34} radius="sm" variant="filled" color="indigo">
+                                <IconShieldLock size={18} />
+                            </ThemeIcon>
+                            <Box>
+                                <Text fw={600} fz="sm" lh={1.2}>
+                                    OCSP Console
+                                </Text>
+                                <Text fz="xs" c="dimmed">
+                                    Incert Validation Authority
+                                </Text>
+                            </Box>
+                        </Group>
+                        <Tooltip label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}>
+                            <ActionIcon
+                                variant="default"
+                                size="md"
+                                onClick={toggleColorScheme}
+                                aria-label="Toggle color scheme"
+                            >
+                                {isDark ? <IconSun size={16} /> : <IconMoon size={16} />}
+                            </ActionIcon>
+                        </Tooltip>
                     </Group>
 
                     <Group
                         justify="space-between"
                         px="xs"
                         py={6}
-                        bg="var(--mantine-color-dark-5)"
                         style={{
                             borderRadius: 6,
-                            border: '1px solid var(--mantine-color-dark-4)',
+                            backgroundColor: isDark ? 'var(--mantine-color-dark-5)' : 'var(--mantine-color-white)',
+                            border: '1px solid var(--mantine-color-default-border)',
                         }}
                     >
                         <Group gap={6}>
@@ -222,13 +243,13 @@ function MainLayout() {
                                                                         ? 'rgba(99, 102, 241, 0.16)'
                                                                         : 'transparent',
                                                                     color: active
-                                                                        ? '#ffffff'
-                                                                        : 'var(--mantine-color-dark-1)',
+                                                                        ? (isDark ? '#ffffff' : 'var(--mantine-color-indigo-9)')
+                                                                        : 'var(--mantine-color-text)',
                                                                 },
                                                                 section: {
                                                                     color: active
-                                                                        ? 'var(--mantine-color-indigo-3)'
-                                                                        : 'var(--mantine-color-dark-2)',
+                                                                        ? 'var(--mantine-color-indigo-5)'
+                                                                        : 'var(--mantine-color-dimmed)',
                                                                 },
                                                             }}
                                                         />
@@ -277,9 +298,9 @@ function MainLayout() {
                                     style={{
                                         width: '100%',
                                         borderRadius: 8,
-                                        border: '1px solid var(--mantine-color-dark-4)',
-                                        backgroundColor: 'var(--mantine-color-dark-5)',
-                                        color: 'var(--mantine-color-dark-0)',
+                                        border: '1px solid var(--mantine-color-default-border)',
+                                        backgroundColor: isDark ? 'var(--mantine-color-dark-5)' : 'var(--mantine-color-white)',
+                                        color: 'var(--mantine-color-text)',
                                     }}
                                 >
                                     <Group justify="space-between">
@@ -340,14 +361,14 @@ function MainLayout() {
                             </Menu.Dropdown>
                         </Menu>
 
-                        <Divider color="var(--mantine-color-dark-4)" />
+                        <Divider />
 
                         <Box
                             p="xs"
                             style={{
-                                backgroundColor: 'var(--mantine-color-dark-5)',
+                                backgroundColor: isDark ? 'var(--mantine-color-dark-5)' : 'var(--mantine-color-white)',
                                 borderRadius: 8,
-                                border: '1px solid var(--mantine-color-dark-4)',
+                                border: '1px solid var(--mantine-color-default-border)',
                             }}
                         >
                             <Group justify="space-between" mb={6}>
@@ -356,7 +377,7 @@ function MainLayout() {
                                         {(user?.username ?? '?')[0].toUpperCase()}
                                     </Avatar>
                                     <Box>
-                                        <Text fz="xs" fw={600} lh={1.1} c="white">
+                                        <Text fz="xs" fw={600} lh={1.1}>
                                             {user?.username ?? '—'}
                                         </Text>
                                         <Text fz="10px" c="dimmed">

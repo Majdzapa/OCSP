@@ -24,7 +24,7 @@ export function PageHeader({ title, subtitle, breadcrumbs, actions }) {
                         )}
                     </Breadcrumbs>
                 )}
-                <Title order={2} fw={600} fz={{ base: '1.35rem', sm: '1.5rem' }} lh={1.25} c="white">
+                <Title order={2} fw={600} fz={{ base: '1.35rem', sm: '1.5rem' }} lh={1.25}>
                     {title}
                 </Title>
                 {subtitle && (

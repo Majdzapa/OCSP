@@ -18,13 +18,13 @@ export function EmptyState({ title = 'No records found', description, action }) 
             p="xl"
             radius="md"
             withBorder
-            style={{ backgroundColor: 'var(--mantine-color-dark-6)', textAlign: 'center' }}
+            style={{ textAlign: 'center' }}
         >
             <Stack align="center" gap="xs">
                 <ThemeIcon size={40} radius="md" variant="light" color="gray">
                     <IconInbox size={20} />
                 </ThemeIcon>
-                <Text fw={600} fz="sm" c="white">{title}</Text>
+                <Text fw={600} fz="sm">{title}</Text>
                 {description && (
                     <Text fz="xs" c="dimmed" maw={420}>{description}</Text>
                 )}

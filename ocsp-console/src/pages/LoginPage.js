@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Container, Paper, Title, Text, TextInput, PasswordInput, Button, Alert, Group, Stack, ThemeIcon, Badge, Box, Divider, } from '@mantine/core';
-import { IconLock, IconUser, IconShieldLock, IconAlertCircle, IconArrowRight, IconBrandOauth, IconCertificate, IconBolt, } from '@tabler/icons-react';
+import { Container, Paper, Title, Text, TextInput, PasswordInput, Button, Alert, Group, Stack, ThemeIcon, Badge, Box, Divider, ActionIcon, useMantineColorScheme, useComputedColorScheme, } from '@mantine/core';
+import { IconLock, IconUser, IconShieldLock, IconAlertCircle, IconArrowRight, IconBrandOauth, IconCertificate, IconBolt, IconSun, IconMoon, } from '@tabler/icons-react';
 import { useAuth } from '../context/AuthContext';
 import { extractApiErrorMessage } from '../api/errorHandler';
 /**
@@ -12,6 +12,9 @@ import { extractApiErrorMessage } from '../api/errorHandler';
  */
 export const LoginPage = () => {
     const { login, loginWithToken, loginWithClientCert, authConfig } = useAuth();
+    const { setColorScheme } = useMantineColorScheme();
+    const computedColorScheme = useComputedColorScheme('dark', { getInitialValueInEffect: true });
+    const isDark = computedColorScheme === 'dark';
     const navigate = useNavigate();
     const location = useLocation();
     const isKeycloak = !!authConfig?.isKeycloak;
@@ -110,18 +113,28 @@ export const LoginPage = () => {
     };
     return (<Box style={{
             minHeight: '100vh',
-            backgroundColor: 'var(--mantine-color-dark-7)',
+            backgroundColor: 'var(--mantine-color-body)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             padding: '24px',
+            position: 'relative',
         }}>
+      <ActionIcon
+        variant="default"
+        size="lg"
+        onClick={() => setColorScheme(isDark ? 'light' : 'dark')}
+        aria-label="Toggle color scheme"
+        style={{ position: 'absolute', top: 20, right: 20 }}
+      >
+        {isDark ? <IconSun size={18} /> : <IconMoon size={18} />}
+      </ActionIcon>
       <Container size={420} style={{ width: '100%' }}>
         <Stack align="center" gap="xs" mb="lg">
           <ThemeIcon size={48} radius="md" variant="filled" color={isKeycloak ? 'orange' : 'indigo'}>
             {isKeycloak ? <IconBrandOauth size={26} stroke={1.8}/> : <IconShieldLock size={26} stroke={1.8}/>}
           </ThemeIcon>
-          <Title order={2} fw={600} c="white" ta="center">
+          <Title order={2} fw={600} ta="center">
             OCSP Admin Console
           </Title>
           <Text c="dimmed" size="sm" ta="center">
@@ -139,7 +152,7 @@ export const LoginPage = () => {
           </Group>
         </Stack>
 
-        <Paper withBorder shadow="sm" p="xl" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', borderColor: 'var(--mantine-color-dark-4)' }}>
+        <Paper withBorder shadow="sm" p="xl" radius="md">
           {error && (<Alert icon={<IconAlertCircle size={18}/>} title="Access Denied" color="red" variant="light" mb="md">
               {error}
             </Alert>)}
