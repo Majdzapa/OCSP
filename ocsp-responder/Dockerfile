@@ -29,8 +29,11 @@ FROM eclipse-temurin:25-jdk-jammy
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     softhsm2 \
+    p11-kit-modules \
     curl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /usr/lib/pkcs11 \
+    && ln -sf /usr/lib/*/pkcs11/p11-kit-client.so /usr/lib/pkcs11/p11-kit-client.so
 
 WORKDIR /app
 

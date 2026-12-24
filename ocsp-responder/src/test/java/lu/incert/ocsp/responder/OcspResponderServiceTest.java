@@ -352,6 +352,39 @@ class OcspResponderServiceTest {
         assertThat(basicResp.getResponses()[0].getCertStatus()).isNull(); // null == GOOD in BouncyCastle
     }
 
+    @Test
+    void checkReadinessSupportsOneOrManyHsmDevices() {
+        lu.incert.ocsp.signing.hsm.OcspSigner multiHsmSigner = org.mockito.Mockito.mock(lu.incert.ocsp.signing.hsm.OcspSigner.class);
+        when(multiHsmSigner.getActiveProviderId()).thenReturn("softhsm-primary");
+        when(multiHsmSigner.getDefaultProviderId()).thenReturn("softhsm-primary");
+        when(multiHsmSigner.getActiveKeyLabel()).thenReturn("key-1");
+        when(multiHsmSigner.signingCertDaysUntilExpiry()).thenReturn(30L);
+
+        var hsm1Locked = new lu.incert.ocsp.signing.port.ProviderDeviceInfo(
+                "softhsm-primary", "PKCS11J", "/usr/lib/softhsm/libsofthsm2.so", null,
+                "ocsp-signing", 0L, "LOCKED", false, "Locked", java.util.List.of(), java.util.Map.of());
+        var hsm2Active = new lu.incert.ocsp.signing.port.ProviderDeviceInfo(
+                "hsm-2-primary", "PKCS11J", "/usr/lib/pkcs11/p11-kit-client.so", null,
+                "ocsp-signing-hsm2", 1L, "ACTIVE", true, "Active", java.util.List.of("key-2"), java.util.Map.of());
+
+        // 1 of 2 HSMs active -> READY
+        when(multiHsmSigner.listProviders()).thenReturn(java.util.List.of(hsm1Locked, hsm2Active));
+        var multiService = new OcspResponderService(statusService, multiHsmSigner, meterRegistry, responderProperties());
+        var readyStatus = multiService.checkReadiness();
+        assertThat(readyStatus.ocspReady()).isTrue();
+        assertThat(readyStatus.providerId()).isEqualTo("hsm-2-primary");
+        assertThat(readyStatus.detail()).contains("1/2 active HSM device(s)");
+
+        // Both HSMs locked -> 503 HSM_DEVICE_LOCKED
+        var hsm2Locked = new lu.incert.ocsp.signing.port.ProviderDeviceInfo(
+                "hsm-2-primary", "PKCS11J", "/usr/lib/pkcs11/p11-kit-client.so", null,
+                "ocsp-signing-hsm2", 1L, "LOCKED", false, "Locked", java.util.List.of(), java.util.Map.of());
+        when(multiHsmSigner.listProviders()).thenReturn(java.util.List.of(hsm1Locked, hsm2Locked));
+        var lockedStatus = multiService.checkReadiness();
+        assertThat(lockedStatus.ocspReady()).isFalse();
+        assertThat(lockedStatus.status()).isEqualTo("HSM_DEVICE_LOCKED");
+    }
+
 
     private static OcspResponderProperties responderProperties() {
         OcspResponderProperties properties = new OcspResponderProperties();

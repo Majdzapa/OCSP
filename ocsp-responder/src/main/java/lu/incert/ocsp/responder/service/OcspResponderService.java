@@ -122,38 +122,51 @@ public class OcspResponderService {
 
         java.util.List<ProviderDeviceInfo> providers = signer.listProviders();
         if (!providers.isEmpty()) {
-            ProviderDeviceInfo device = providers.stream()
+            long activeDeviceCount = providers.stream().filter(ProviderDeviceInfo::healthy).count();
+            ProviderDeviceInfo targetDevice = providers.stream()
                     .filter(p -> p.providerId().equals(targetProviderId))
                     .findFirst()
                     .orElse(providers.get(0));
 
-            if (!device.healthy()) {
+            ProviderDeviceInfo readyDevice = null;
+            if (targetDevice.healthy()) {
+                boolean hasKey = targetDevice.keyLabels() == null
+                        || targetDevice.keyLabels().isEmpty()
+                        || activeKeyLabel == null
+                        || targetDevice.keyLabels().contains(activeKeyLabel);
+                if (hasKey) {
+                    readyDevice = targetDevice;
+                }
+            }
+            if (readyDevice == null) {
+                readyDevice = providers.stream().filter(ProviderDeviceInfo::healthy).findFirst().orElse(null);
+            }
+
+            if (readyDevice == null) {
                 return new OcspReadinessStatus(
                         false,
                         "HSM_DEVICE_LOCKED",
                         nodeId,
-                        device.providerId(),
+                        targetDevice.providerId(),
                         activeKeyLabel,
                         "LOCKED",
                         daysRemaining,
-                        "HSM device '" + device.providerId() + "' is LOCKED on node '" + nodeId
+                        "All " + providers.size() + " HSM device(s) are LOCKED on node '" + nodeId
                                 + "' — awaiting manual PIN unlock (Pattern A Readiness Gate)"
                 );
             }
 
-            if (device.keyLabels() != null && !device.keyLabels().isEmpty()
-                    && activeKeyLabel != null && !device.keyLabels().contains(activeKeyLabel)) {
-                return new OcspReadinessStatus(
-                        false,
-                        "HSM_KEY_NOT_FOUND",
-                        nodeId,
-                        device.providerId(),
-                        activeKeyLabel,
-                        "ACTIVE",
-                        daysRemaining,
-                        "Private key '" + activeKeyLabel + "' not found on HSM device '" + device.providerId() + "'"
-                );
-            }
+            return new OcspReadinessStatus(
+                    true,
+                    "READY",
+                    nodeId,
+                    readyDevice.providerId(),
+                    activeKeyLabel,
+                    "ACTIVE",
+                    daysRemaining,
+                    "Node '" + nodeId + "' has " + activeDeviceCount + "/" + providers.size()
+                            + " active HSM device(s) (primary ready: '" + readyDevice.providerId() + "')"
+            );
         }
 
         return new OcspReadinessStatus(

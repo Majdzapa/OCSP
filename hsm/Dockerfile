@@ -1,10 +1,11 @@
 FROM ubuntu:24.04
 
-# Install SoftHSM2, OpenSC, OpenSSL, curl
+# Install SoftHSM2, OpenSC, OpenSSL, p11-kit, curl
 RUN apt-get update && apt-get install -y --no-install-recommends \
     softhsm2 \
     opensc \
     openssl \
+    p11-kit \
     curl \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
@@ -26,12 +27,13 @@ ENV HSM_SECONDARY_TOKEN_LABEL=ocsp-signing-2
 ENV HSM_PIN=changeme-pin
 ENV HSM_SO_PIN=changeme-sopin
 ENV HSM_PKCS11_LIBRARY=/usr/lib/softhsm/libsofthsm2.so
+ENV HSM_P11KIT_SOCKET=""
 
 WORKDIR /var/lib/softhsm
 
-# Healthy once the tokens exist (keys are created later by the user through the responder)
+# Healthy once the tokens exist (and p11-kit socket if configured)
 HEALTHCHECK --interval=5s --timeout=3s --start-period=5s --retries=6 \
-  CMD softhsm2-util --show-slots | grep -q "Label:.*${HSM_TOKEN_LABEL}" && ( [ -z "${HSM_SECONDARY_TOKEN_LABEL}" ] || softhsm2-util --show-slots | grep -q "Label:.*${HSM_SECONDARY_TOKEN_LABEL}" ) || exit 1
+  CMD softhsm2-util --show-slots | grep -q "Label:.*${HSM_TOKEN_LABEL}" && ( [ -z "${HSM_SECONDARY_TOKEN_LABEL}" ] || softhsm2-util --show-slots | grep -q "Label:.*${HSM_SECONDARY_TOKEN_LABEL}" ) && ( [ -z "${HSM_P11KIT_SOCKET}" ] || [ -S "${HSM_P11KIT_SOCKET}" ] ) || exit 1
 
 ENTRYPOINT ["/scripts/init-hsm.sh"]
 

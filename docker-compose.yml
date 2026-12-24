@@ -22,6 +22,9 @@ volumes:
   mariadb-data:
   hsm-tokens:
   hsm-conf:
+  hsm2-tokens:
+  hsm2-conf:
+  hsm2-p11kit:
 
 x-spring-opts: &spring-opts
   JAVA_OPTS: >-
@@ -108,6 +111,36 @@ services:
       retries: 6
 
   # ============================================================
+  # Second Independent HSM Container (SoftHSM2 + p11-kit server)
+  # Exposes its own isolated token over /run/p11-kit/pkcs11 to ocsp-responder
+  # ============================================================
+  hsm-2:
+    build:
+      context: .
+      dockerfile: hsm/Dockerfile
+    image: ocsp/hsm:local
+    container_name: ocsp-hsm-2
+    restart: unless-stopped
+    networks: [ocsp-net]
+    environment:
+      HSM_TOKEN_LABEL: ${HSM2_TOKEN_LABEL:-ocsp-signing-hsm2}
+      HSM_SECONDARY_TOKEN_LABEL: ""
+      HSM_PIN: ${HSM2_PIN:-1234}
+      HSM_SO_PIN: ${HSM2_SO_PIN:-12345678}
+      HSM_PKCS11_LIBRARY: /usr/lib/softhsm/libsofthsm2.so
+      HSM_P11KIT_SOCKET: /run/p11-kit/pkcs11
+    volumes:
+      - hsm2-tokens:/var/lib/softhsm/tokens
+      - hsm2-conf:/etc/softhsm2
+      - hsm2-p11kit:/run/p11-kit
+    healthcheck:
+      test: ["CMD-SHELL", "softhsm2-util --show-slots | grep -q 'Label:.*ocsp-signing-hsm2' && [ -S /run/p11-kit/pkcs11 ] || exit 1"]
+      start_period: 15s
+      interval: 5s
+      timeout: 5s
+      retries: 6
+
+  # ============================================================
   # OCSP Responder (RFC 6960 Responder + In-Process PKCS11J Multi-Device)
   # ============================================================
   ocsp-responder:
@@ -124,6 +157,8 @@ services:
       rabbitmq:
         condition: service_healthy
       hsm:
+        condition: service_healthy
+      hsm-2:
         condition: service_healthy
       keycloak:
         condition: service_healthy
@@ -167,15 +202,17 @@ services:
       KEYCLOAK_WEBHOOK_SECRET: ${KEYCLOAK_WEBHOOK_SECRET:-incert-keycloak-webhook-secret}
       HSM_ENABLED: "true"
       HSM_MODE: ${HSM_MODE:-DATABASE}
-      HSM_ALLOWED_LIBRARY_DIRS: ${HSM_ALLOWED_LIBRARY_DIRS:-/usr/lib/softhsm,/usr/lib/x86_64-linux-gnu/softhsm,/usr/lib/aarch64-linux-gnu/softhsm,/opt/pkcs11j,/opt/hsm,/usr/safenet,/opt/utimaco}
+      HSM_ALLOWED_LIBRARY_DIRS: ${HSM_ALLOWED_LIBRARY_DIRS:-/usr/lib/softhsm,/usr/lib/x86_64-linux-gnu/softhsm,/usr/lib/aarch64-linux-gnu/softhsm,/usr/lib/pkcs11,/usr/lib/x86_64-linux-gnu/pkcs11,/usr/lib/aarch64-linux-gnu/pkcs11,/opt/pkcs11j,/opt/hsm,/usr/safenet,/opt/utimaco}
       HSM_KEY_LABEL: ${HSM_KEY_LABEL:-ocsp-signing-key}
       SOFTHSM2_CONF: /etc/softhsm2/softhsm2.conf
+      P11_KIT_SERVER_ADDRESS: unix:path=/run/p11-kit/pkcs11
       OTEL_TRACES_EXPORT_ENABLED: ${OTEL_TRACES_EXPORT_ENABLED:-true}
       OTEL_TRACES_ENDPOINT: ${OTEL_TRACES_ENDPOINT:-http://otel-collector:4318/v1/traces}
       OTEL_TRACES_SAMPLER_PROBABILITY: ${OTEL_TRACES_SAMPLER_PROBABILITY:-1.0}
     volumes:
       - hsm-tokens:/var/lib/softhsm/tokens
       - hsm-conf:/etc/softhsm2
+      - hsm2-p11kit:/run/p11-kit
       - ./certs/rabbitmq:/certs/rabbitmq:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/actuator/health || curl -sf http://localhost:${SECURITY_PORT_ISOLATION_ADMIN_PORT:-8089}/actuator/health || exit 1"]
