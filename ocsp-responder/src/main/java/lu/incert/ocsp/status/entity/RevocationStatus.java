@@ -2,6 +2,8 @@ package lu.incert.ocsp.status.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.HexFormat;
@@ -27,15 +29,19 @@ public class RevocationStatus {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "issuer_name_hash", nullable = false, length = 20)
     private byte[] issuerNameHash;
 
+    @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "issuer_key_hash", nullable = false, length = 20)
     private byte[] issuerKeyHash;
 
+    @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "issuer_name_hash_sha256", length = 32)
     private byte[] issuerNameHashSha256;
 
+    @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "issuer_key_hash_sha256", length = 32)
     private byte[] issuerKeyHashSha256;
 
