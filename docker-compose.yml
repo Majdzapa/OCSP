@@ -166,8 +166,6 @@ services:
       - "8080:8080"
       - "${OCSP_ADMIN_HOST_PORT:-8089}:${SECURITY_PORT_ISOLATION_ADMIN_PORT:-8089}"
       - "3002:8080"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     environment:
       <<: *spring-opts
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
@@ -208,8 +206,6 @@ services:
       HSM_KEY_LABEL: ${HSM_KEY_LABEL:-ocsp-signing-key}
       SOFTHSM2_CONF: /etc/softhsm2/softhsm2.conf
       P11_KIT_SERVER_ADDRESS: unix:path=/run/p11-kit/pkcs11
-      CS_PKCS11_R3_CFG: ${CS_PKCS11_R3_CFG:-/opt/utimaco/cs_pkcs11_R3.cfg}
-      HSM_DEFAULT_WRAPPER_PATH: ${HSM_DEFAULT_WRAPPER_PATH:-}
       OTEL_TRACES_EXPORT_ENABLED: ${OTEL_TRACES_EXPORT_ENABLED:-true}
       OTEL_TRACES_ENDPOINT: ${OTEL_TRACES_ENDPOINT:-http://otel-collector:4318/v1/traces}
       OTEL_TRACES_SAMPLER_PROBABILITY: ${OTEL_TRACES_SAMPLER_PROBABILITY:-1.0}
@@ -218,7 +214,6 @@ services:
       - hsm-conf:/etc/softhsm2
       - hsm2-p11kit:/run/p11-kit
       - ./certs/rabbitmq:/certs/rabbitmq:ro
-      - ./ocsp-responder/src/main/resources/utimaco:/opt/utimaco:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/actuator/health || curl -sf http://localhost:${SECURITY_PORT_ISOLATION_ADMIN_PORT:-8089}/actuator/health || exit 1"]
       start_period: 40s
