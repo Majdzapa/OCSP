@@ -19,12 +19,12 @@ networks:
     driver: bridge
 
 volumes:
-  mariadb-data-v2:
-  hsm-tokens-v2:
-  hsm-conf-v2:
-  hsm2-tokens-v2:
-  hsm2-conf-v2:
-  hsm2-p11kit-v2:
+  mariadb-data:
+  hsm-tokens:
+  hsm-conf:
+  hsm2-tokens:
+  hsm2-conf:
+  hsm2-p11kit:
 
 x-spring-opts: &spring-opts
   JAVA_OPTS: >-
@@ -50,7 +50,7 @@ services:
     ports:
       - "3307:3306"
     volumes:
-      - mariadb-data-v2:/var/lib/mysql
+      - mariadb-data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       start_period: 30s
@@ -101,8 +101,8 @@ services:
       HSM_SO_PIN: ${HSM_SO_PIN:-12345678}
       HSM_PKCS11_LIBRARY: /usr/lib/softhsm/libsofthsm2.so
     volumes:
-      - hsm-tokens-v2:/var/lib/softhsm/tokens
-      - hsm-conf-v2:/etc/softhsm2
+      - hsm-tokens:/var/lib/softhsm/tokens
+      - hsm-conf:/etc/softhsm2
     healthcheck:
       test: ["CMD-SHELL", "softhsm2-util --show-slots | grep -q 'Label:.*ocsp-signing' && softhsm2-util --show-slots | grep -q 'Label:.*ocsp-signing-2' || exit 1"]
       start_period: 15s
@@ -130,9 +130,9 @@ services:
       HSM_PKCS11_LIBRARY: /usr/lib/softhsm/libsofthsm2.so
       HSM_P11KIT_SOCKET: /run/p11-kit/pkcs11
     volumes:
-      - hsm2-tokens-v2:/var/lib/softhsm/tokens
-      - hsm2-conf-v2:/etc/softhsm2
-      - hsm2-p11kit-v2:/run/p11-kit
+      - hsm2-tokens:/var/lib/softhsm/tokens
+      - hsm2-conf:/etc/softhsm2
+      - hsm2-p11kit:/run/p11-kit
     healthcheck:
       test: ["CMD-SHELL", "softhsm2-util --show-slots | grep -q 'Label:.*ocsp-signing-hsm2' && [ -S /run/p11-kit/pkcs11 ] || exit 1"]
       start_period: 15s
@@ -210,9 +210,9 @@ services:
       OTEL_TRACES_ENDPOINT: ${OTEL_TRACES_ENDPOINT:-http://otel-collector:4318/v1/traces}
       OTEL_TRACES_SAMPLER_PROBABILITY: ${OTEL_TRACES_SAMPLER_PROBABILITY:-1.0}
     volumes:
-      - hsm-tokens-v2:/var/lib/softhsm/tokens
-      - hsm-conf-v2:/etc/softhsm2
-      - hsm2-p11kit-v2:/run/p11-kit
+      - hsm-tokens:/var/lib/softhsm/tokens
+      - hsm-conf:/etc/softhsm2
+      - hsm2-p11kit:/run/p11-kit
       - ./certs/rabbitmq:/certs/rabbitmq:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/actuator/health || curl -sf http://localhost:${SECURITY_PORT_ISOLATION_ADMIN_PORT:-8089}/actuator/health || exit 1"]
