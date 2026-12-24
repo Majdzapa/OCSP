@@ -23,6 +23,12 @@ spring:
     username: ocsp_amqp
     password: changeme
     ssl:
+      key-store: ${RABBITMQ_SSL_KEYSTORE:classpath:certs/rabbitmq/client-keystore.p12}
+      key-store-password: ${RABBITMQ_SSL_KEYSTORE_PASSWORD:changeme}
+      key-store-type: PKCS12
+      trust-store: ${RABBITMQ_SSL_TRUSTSTORE:classpath:certs/rabbitmq/client-truststore.p12}
+      trust-store-password: ${RABBITMQ_SSL_TRUSTSTORE_PASSWORD:changeme}
+      trust-store-type: PKCS12
       verify-hostname: false
 
 rabbitmq:
