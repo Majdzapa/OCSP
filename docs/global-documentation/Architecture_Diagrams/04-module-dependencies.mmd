@@ -1,0 +1,37 @@
+flowchart LR
+    %% Enforced by ArchitectureBoundaryTest (ArchUnit)
+    RESP["responder"] --> STATUS["status"]
+    RESP --> SIGN["signing"]
+    RESP --> SHARED["shared"]
+
+    CLIENT["client"] --> STATUS
+    CLIENT --> SHARED
+
+    RMQ["rabbitmq"] --> STATUS
+    RMQ --> SIGN
+    RMQ --> SHARED
+
+    DASH["dashboard"] --> STATUS
+    DASH --> SIGN
+    DASH --> RMQ
+    DASH --> SHARED
+
+    SCHED["schedule"] --> SIGN
+    SCHED --> SHARED
+
+    AUTH["auth"] --> TRUST["trust"]
+    AUTH --> SHARED
+
+    SIGN --> SHARED
+    STATUS --> SHARED
+    TRUST --> SHARED
+
+    %% Forbidden dependencies (ArchUnit-verified)
+    RESP -. "FORBIDDEN (ArchUnit)" .-> AUTH
+    RESP -. "FORBIDDEN (ArchUnit)" .-> RMQ
+    STATUS -. "FORBIDDEN (ArchUnit)" .-> AUTH
+    STATUS -. "FORBIDDEN (ArchUnit)" .-> RMQ
+    SIGN -. "FORBIDDEN (ArchUnit)" .-> AUTH
+    SIGN -. "FORBIDDEN (ArchUnit)" .-> RMQ
+    SHARED -. "FORBIDDEN (ArchUnit)" .-> RESP
+

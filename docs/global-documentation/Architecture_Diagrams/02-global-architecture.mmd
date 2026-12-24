@@ -1,0 +1,42 @@
+flowchart TB
+    subgraph ClientTier["Presentation & Client Tier"]
+        SPA["ocsp-console (React 18 + Mantine v7 + Vite)<br/>Served at /console/** or Standalone Nginx"]
+        EXT["External OCSP Clients<br/>(POST /ocsp, GET /ocsp/{base64})"]
+    end
+
+    subgraph EdgeFilters["Web & Security Boundary (ocsp-responder)"]
+        PIF["PortIsolationFilter (@Order HIGHEST)<br/>:8080 OCSP-only | :8089 Admin/Console"]
+        CIF["CorrelationIdFilter<br/>(X-Correlation-Id + MDC + Trace Tag)"]
+        SEC["SecurityConfig (3 FilterChains)<br/>@Order(1) /ocsp | @Order(2) /auth | @Order(3) /admin"]
+        MTLS["TomcatNativeMtlsConfig + HotReloadableTrustManager"]
+    end
+
+    subgraph DomainModules["ArchUnit-Verified Modular Monolith (lu.incert.ocsp.*)"]
+        RESP["responder<br/>OcspResponderController/Service"]
+        STATUS["status<br/>CertificateStatusService"]
+        SIGN["signing<br/>MultiProviderOcspSigner / Pkcs11Engine"]
+        RMQMOD["rabbitmq<br/>Consumer / OutboxReconciliation / ClusterControl"]
+        AUTH["auth<br/>Keycloak JWT / Local JWT / mTLS / RBAC"]
+        CLIENT["client<br/>OcspClientController/Service"]
+        TRUST["trust<br/>TrustedCaService"]
+        DASH["dashboard + schedule<br/>AdminDashboardController / ScheduledJobsConfig"]
+    end
+
+    subgraph Infra["Persistence, Messaging & Hardware Security"]
+        DB[("MariaDB 10.11 / PostgreSQL 16")]
+        HSM["Multi-HSM PKCS#11 (SoftHSM2 / p11-kit / Utimaco)"]
+        BROKER["RabbitMQ 3.13 (AMQPS :5671)"]
+    end
+
+    EXT --> PIF
+    SPA --> PIF
+    PIF --> CIF --> SEC
+    MTLS -.-> SEC
+    SEC --> RESP & AUTH & CLIENT & DASH
+    RESP --> STATUS & SIGN
+    RMQMOD --> STATUS & SIGN
+    AUTH --> TRUST
+    SIGN --> HSM
+    STATUS & SIGN & RMQMOD & AUTH & TRUST --> DB
+    RMQMOD <--> BROKER
+

@@ -1,0 +1,21 @@
+flowchart TB
+    subgraph ZonePublic["Public Data Plane (Port 8080)"]
+        RP["Relying Parties"] -->|"HTTP/HTTPS"| P8080["/ocsp/** + /ocsp/health<br/>permitAll() — No Auth Required"]
+    end
+
+    subgraph ZoneAdmin["Admin Control Plane (Port 8089 / TLS 8443)"]
+        OP["Operators / Admins"] -->|"Bearer JWT (Keycloak RS256 or Local HS256)<br/>or Client X.509 mTLS"| P8089["/api/v1/admin/** + /console/**"]
+        P8089 --> RBAC["OcspPermissionEvaluator<br/>(ROLE_ADMIN / ROLE_AGENT / ROLE_AUDITOR)"]
+    end
+
+    subgraph ZoneInternal["Internal Security & Crypto Boundaries"]
+        PIN["Pattern 2 Runtime PIN<br/>(In-Memory Only, Zeroed after C_Login)"]
+        ALLOW["LibraryPathAllowlist<br/>(Prevents Arbitrary dlopen RCE)"]
+        MTLS["RabbitMQ Strict mTLS (:5671)<br/>+ HotReloadableTrustManager (trusted_cas)"]
+        VAL["ProductionSecretsValidator<br/>(Fails Boot on Default Secrets in prod)"]
+    end
+
+    RBAC --> PIN & ALLOW
+    ZoneAdmin --> VAL
+    ZonePublic --> VAL
+

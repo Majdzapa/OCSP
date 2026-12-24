@@ -1,0 +1,31 @@
+flowchart LR
+    %% Legend: Green=Implemented, Blue=External System, Purple=Operator/Actor
+    subgraph Actors["Actors & Relying Parties"]
+        RP["Relying Parties<br/>(Browsers, Gateways, TLS Clients, OpenSSL)"]
+        ADMIN["PKI Administrators / Agents / Auditors<br/>(Browser SPA)"]
+    end
+
+    subgraph System["Incert OCSP Validation Authority"]
+        OCSP["ocsp-responder + ocsp-console<br/>(Spring Boot 4 / Java 25 / React 18)"]
+        DB[("MariaDB 10.11 or PostgreSQL 16<br/>(17 Tables via Flyway)")]
+    end
+
+    subgraph External["External Trust, Crypto & Identity Systems"]
+        KMS["External KMS / CA<br/>(Publishes CertificateStatusChanged + OutboxManifest)"]
+        RMQ["RabbitMQ 3.13<br/>(AMQPS :5671 mTLS)"]
+        HSM1["HSM 1: ocsp-hsm<br/>(SoftHSM2 / libsofthsm2.so)"]
+        HSM2["HSM 2: ocsp-hsm-2<br/>(SoftHSM2 + p11-kit-client.so)"]
+        KC["Keycloak 24.0<br/>(OIDC / JWKS :8081)"]
+        OTEL["OTel Collector -> Jaeger & Prometheus<br/>(:4318 / :16686 / :9091)"]
+    end
+
+    RP -->|"RFC 6960 HTTP POST/GET<br/>(/ocsp/** on :8080)"| OCSP
+    ADMIN -->|"HTTPS / HTTP Console<br/>(/console/** & /api/v1/admin/** on :8089)"| OCSP
+    OCSP <-->|"JDBC (Zero-Cache Live Lookup)"| DB
+    KMS -->|"AMQPS mTLS Events"| RMQ
+    RMQ <-->|"AMQPS :5671 mTLS<br/>(Status, Manifest, Replay, Cluster Control)"| OCSP
+    OCSP <-->|"PKCS#11 JNI (ipkcs11wrapper)"| HSM1
+    OCSP <-->|"PKCS#11 over Unix Socket (/run/p11-kit/pkcs11)"| HSM2
+    OCSP -.->|"JWKS / OIDC (KEYCLOAK mode)"| KC
+    OCSP -->|"OTLP Traces + /actuator/prometheus"| OTEL
+

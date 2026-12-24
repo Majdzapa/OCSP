@@ -1,0 +1,30 @@
+flowchart TB
+    subgraph DockerNet["Docker Bridge Network (ocsp-net)"]
+        subgraph AppNode["ocsp-responder Container (Spring Boot 4 + Java 25)"]
+            OCSPPORT["Port 8080 (Public /ocsp/**)"]
+            ADMINPORT["Port 8089 (Admin /api/v1/admin/**, /console/**)"]
+            P11IN["ipkcs11wrapper JNI"]
+        end
+
+        MARIADB[("ocsp-mariadb (MariaDB 10.11)<br/>3307:3306")]
+        PG[("ocsp-postgres (PostgreSQL 16 overlay)<br/>5432:5432")]
+        RMQ["ocsp-rabbitmq (RabbitMQ 3.13)<br/>5671 AMQPS mTLS | 15672 UI"]
+        HSM1["ocsp-hsm (SoftHSM2)<br/>Tokens: ocsp-signing, ocsp-signing-2"]
+        HSM2["ocsp-hsm-2 (SoftHSM2 + p11-kit server)<br/>Token: ocsp-signing-hsm2"]
+        KC["ocsp-keycloak (Keycloak 24.0)<br/>8081:8081 (Realm: incert)"]
+        OTEL["ocsp-otel-collector (:4317/:4318)"]
+        PROM["ocsp-prometheus (:9091)"]
+        JAEGER["ocsp-jaeger (:16686)"]
+    end
+
+    AppNode -->|"JDBC"| MARIADB
+    AppNode -. "Optional Overlay" .-> PG
+    AppNode <-->|"AMQPS :5671 mTLS"| RMQ
+    P11IN <-->|"Volume: hsm-tokens + libsofthsm2.so"| HSM1
+    P11IN <-->|"Unix Socket: /run/p11-kit/pkcs11"| HSM2
+    AppNode -. "OIDC JWKS" .-> KC
+    AppNode -->|"OTLP HTTP :4318"| OTEL
+    OTEL --> JAEGER
+    OTEL -->|"spanmetrics :8889"| PROM
+    PROM -->|"Scrape /actuator/prometheus"| AppNode
+

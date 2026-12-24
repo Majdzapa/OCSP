@@ -1,0 +1,33 @@
+sequenceDiagram
+    autonumber
+    participant RP as Relying Party
+    participant PIF as PortIsolationFilter
+    participant CTRL as OcspResponderController
+    participant SVC as OcspResponderService
+    participant MATCH as CaSignerMatcher
+    participant DB as CertificateStatusService
+    participant HSM as MultiProviderOcspSigner (PKCS#11)
+
+    RP->>PIF: POST /ocsp (DER) or GET /ocsp/{base64}
+    PIF->>CTRL: Pass (/ocsp allowed on :8080)
+    CTRL->>CTRL: Base64 / %XX decode (if GET)
+    CTRL->>SVC: handle(derRequest)
+    SVC->>SVC: parseRequest (<=10KB, 1..10 CertIDs)
+    SVC->>SVC: validateCriticalExtensions & validateNonce (1..32B)
+    alt Malformed DER / Unsupported Critical Ext / Invalid Nonce
+        SVC-->>RP: Unsigned OCSPResp (MALFORMED_REQUEST = 1)
+    end
+    SVC->>MATCH: selectSigner(primaryCertId)
+    alt Unknown or Mixed Issuing CA
+        SVC-->>RP: Unsigned OCSPResp (UNAUTHORIZED = 6)
+    else All HSM Devices LOCKED
+        SVC-->>RP: Unsigned OCSPResp (TRY_LATER = 3)
+    end
+    loop For each CertID
+        SVC->>DB: findByCertId(hashAlg, issuerHashes, serial, sha1Fallback)
+        DB-->>SVC: GOOD / REVOKED / UNKNOWN
+    end
+    SVC->>HSM: Sign BasicOCSPResponse (by-Name ResponderID + Nonce echo)
+    HSM-->>SVC: Signature bytes
+    SVC-->>RP: HTTP 200 application/ocsp-response (SUCCESSFUL = 0)
+

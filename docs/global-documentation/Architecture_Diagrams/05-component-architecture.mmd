@@ -1,0 +1,22 @@
+flowchart TB
+    subgraph SigningModule["signing Module — Ports, Adapters & Strategies"]
+        CTRL["CryptoDeviceController / OcspSignerController / SigningCertificateController"]
+        SVC["CryptoDeviceService / OcspSignerManagementService / SigningCertificateService"]
+        MGR["MultiProviderOcspSigner (implements OcspSigner)"]
+        MATCH["CaSignerMatcher (RFC 6960 §4.2.2.2 Scoring)"]
+        REG["PkcsProviders (Runtime Device Registry)"]
+        PORT["CryptoProviderPort + ActivatableCryptoProvider"]
+        ADAPTER["Pkcs11jCryptoProviderAdapter (Pattern 2 PIN Wipe)"]
+        ENGINE["Pkcs11Engine + Pkcs11ModuleRegistry (Ref-Counted C_Initialize)"]
+        STRAT["KeyPairStrategies (RSA/EC) & SignatureStrategies (RSA/PSS/ECDSA)"]
+        LIB["XiPkiPkcs11Library (LibraryPathAllowlist + ipkcs11wrapper)"]
+    end
+
+    CTRL --> SVC
+    SVC --> REG & MGR
+    MGR --> MATCH & REG
+    REG --> PORT
+    ADAPTER -. implements .-> PORT
+    ADAPTER --> ENGINE
+    ENGINE --> STRAT & LIB
+

@@ -1,0 +1,37 @@
+flowchart TB
+    subgraph L1["1. Presentation & Transport Layer"]
+        C1["OcspResponderController (/ocsp/**)"]
+        C2["Admin Controllers (/api/v1/admin/**)"]
+        C3["Auth & Client Controllers (/api/v1/auth/**, /api/v1/client/**)"]
+        C4["React 18 SPA (ocsp-console)"]
+    end
+
+    subgraph L2["2. Cross-Cutting Security & Observability Layer"]
+        S1["PortIsolationFilter + CorrelationIdFilter + EndpointObservationInterceptor"]
+        S2["SecurityConfig + OcspPermissionEvaluator + ClientCertificateAuthFilter"]
+        S3["GlobalExceptionHandler (@RestControllerAdvice)"]
+    end
+
+    subgraph L3["3. Application & Domain Services Layer"]
+        D1["OcspResponderService (RFC 6960 Engine)"]
+        D2["CertificateStatusService + CanonicalizeSerialHexUseCase"]
+        D3["OcspSignerManagementService + CryptoDeviceService + CaSignerMatcher"]
+        D4["OutboxReconciliationService + CertificateStatusConsumerService"]
+        D5["OcspClientService + TrustedCaService + AuthenticationService"]
+    end
+
+    subgraph L4["4. Ports & Domain Aggregates"]
+        P1["CryptoProviderPort / ActivatableCryptoProvider / Pkcs11LibraryPort"]
+        P2["OcspSigner / KeyPairStrategy / SignatureStrategy"]
+        P3["JPA Entities (RevocationStatus, OcspSignerEntity, OcspKeyEntity, InboxEvent, UserEntity, TrustedCaEntity)"]
+    end
+
+    subgraph L5["5. Infrastructure & Adapters Layer"]
+        I1["Spring Data JPA + Flyway ({vendor}: mysql / postgresql)"]
+        I2["Pkcs11jCryptoProviderAdapter + XiPkiPkcs11Library (ipkcs11wrapper)"]
+        I3["RabbitMqConfig + ClusterControlBroadcaster (AMQPS mTLS)"]
+        I4["TomcatNativeMtlsConfig + HotReloadableTrustManager"]
+    end
+
+    L1 --> L2 --> L3 --> L4 --> L5
+

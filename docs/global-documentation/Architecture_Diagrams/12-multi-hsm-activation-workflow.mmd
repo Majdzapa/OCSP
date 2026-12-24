@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> LOCKED: Responder Boot (DatabaseCryptoProviderLoader)
+    LOCKED --> ACTIVE: POST /crypto-devices/{id}/activate (char[] PIN -> C_Login -> wipe PIN)
+    ACTIVE --> LOCKED: POST /crypto-devices/{id}/deactivate (THIS_NODE or ALL_NODES fanout)
+    ACTIVE --> LOCKED: CKR_USER_NOT_LOGGED_IN detected during signing
+
+    state SignerLifecycle {
+        DRAFT --> CSR_PENDING: POST /signers/{id}/csr (Generates HSM Key CKA_EXTRACTABLE=false)
+        CSR_PENDING --> ACTIVE_CERT: POST /signers/{id}/cert (Import CA-signed cert + ROLE_ADMIN activate)
+        ACTIVE_CERT --> STANDBY_ROTATION: + Next Key / Rollover (Zero-downtime atomic switch)
+    }
+

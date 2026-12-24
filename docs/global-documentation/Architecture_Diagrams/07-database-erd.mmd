@@ -1,0 +1,79 @@
+erDiagram
+    crypto_providers ||--o{ crypto_devices : "hosts"
+    crypto_devices ||--o{ ocsp_keys : "stores_private_key"
+    crypto_devices ||--o{ ocsp_signer_tokens : "bound_to"
+    ocsp_signers ||--o{ ocsp_signer_tokens : "ha_vslots"
+    ocsp_signers ||--o{ ocsp_keys : "owns_keys"
+    ocsp_signers }o--|| ocsp_keys : "active_key"
+    users ||--o{ user_roles : "assigned"
+    roles ||--o{ user_roles : "granted"
+    users ||--o{ user_certificates : "mtls_certs"
+
+    revocation_status {
+        bigint id PK
+        binary_20 issuer_name_hash
+        binary_20 issuer_key_hash
+        binary_32 issuer_name_hash_sha256
+        binary_32 issuer_key_hash_sha256
+        varchar_64 serial_number
+        varchar_16 status
+        bigint sequence
+        varchar_64 source_event_id UK
+    }
+
+    inbox_event {
+        varchar_64 event_id PK
+        varchar_32 event_type
+        varchar_64 certificate_serial
+        varchar_16 processing_status
+        bigint sequence
+        bigint delivery_tag
+    }
+
+    reconciliation_manifest_state {
+        int id PK
+        varchar_64 manifest_id
+        bigint total_certificates
+        bigint total_outbox_events
+        text manifest_json
+    }
+
+    crypto_providers {
+        bigint id PK
+        varchar_64 code UK
+        varchar_16 wrapper_type
+        varchar_512 library_path
+    }
+
+    crypto_devices {
+        bigint id PK
+        varchar_64 device_id UK
+        bigint provider_id FK
+        varchar_128 token_label
+        int slot_list_index
+        boolean prehash_in_jvm
+    }
+
+    ocsp_signers {
+        bigint id PK
+        varchar_64 code UK
+        varchar_32 status
+        varchar_64 signature_algorithm
+        boolean active
+    }
+
+    ocsp_keys {
+        bigint id PK
+        varchar_128 key_label UK
+        bigint token_device_id FK
+        bigint signer_id FK
+        boolean active
+    }
+
+    trusted_cas {
+        char_36 id PK
+        varchar_128 alias UK
+        varchar_64 fingerprint_sha256 UK
+        boolean enabled
+    }
+

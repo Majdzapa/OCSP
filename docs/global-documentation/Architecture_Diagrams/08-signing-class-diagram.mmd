@@ -1,0 +1,65 @@
+classDiagram
+    class OcspSigner {
+        <<interface>>
+        +selectSigner(CertificateID) SignerSelection
+        +listProviders() List~ProviderDeviceInfo~
+        +signingCertDaysUntilExpiry() long
+    }
+
+    class MultiProviderOcspSigner {
+        -CopyOnWriteArrayList candidates
+        -PkcsProviders pkcsProviders
+        +selectSigner(CertificateID) SignerSelection
+        -resolveFailoverProvider(...)
+    }
+
+    class CaSignerMatcher {
+        +selectBest(List, CertificateID) MatchedSigner
+        +computeSha1IssuerHashes(X509Certificate) Sha1Hashes
+    }
+
+    class CryptoProviderPort {
+        <<interface>>
+        +getProviderId() String
+        +generateCsr(CsrSpec) String
+        +createContentSigner(String keyLabel, String alg) ContentSigner
+        +getCapabilities() ProviderCapabilities
+    }
+
+    class ActivatableCryptoProvider {
+        <<interface>>
+        +activate(char[] pin) void
+        +deactivate() void
+        +activationState() DeviceActivationState
+    }
+
+    class Pkcs11jCryptoProviderAdapter {
+        -Pkcs11Engine engine
+        -DeviceActivationState state
+        +activate(char[] pin) void
+        +deactivate() void
+        +createContentSigner(...) ContentSigner
+    }
+
+    class Pkcs11LibraryPort {
+        <<interface>>
+        +cInitialize(long flags) void
+        +cGetSlotList(boolean tokenPresent) long[]
+        +cLogin(long session, long userType, char[] pin) void
+        +cSign(long session, byte[] data) byte[]
+    }
+
+    class XiPkiPkcs11Library {
+        -PKCS11Module module
+        +cInitialize(long flags) void
+        +cSign(long session, byte[] data) byte[]
+    }
+
+    OcspSigner <|.. MultiProviderOcspSigner
+    MultiProviderOcspSigner --> CaSignerMatcher
+    MultiProviderOcspSigner --> CryptoProviderPort
+    CryptoProviderPort <|-- ActivatableCryptoProvider
+    ActivatableCryptoProvider <|.. Pkcs11jCryptoProviderAdapter
+    Pkcs11jCryptoProviderAdapter --> Pkcs11LibraryPort
+    Pkcs11LibraryPort <|.. XiPkiPkcs11Library
+

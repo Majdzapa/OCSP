@@ -1,0 +1,15 @@
+flowchart LR
+    KMS["External KMS / CA<br/>(Transactional Outbox)"] -->|"incert.certificate.status.v1<br/>(AMQPS :5671 mTLS)"| EX["DirectExchange<br/>incert.certificate.status"]
+    EX --> Q["Queue: ocsp.certificate.status"]
+    Q --> LISTENER["CertificateStatusListener<br/>(@RabbitListener)"]
+    LISTENER --> CONSUMER["CertificateStatusConsumerService<br/>(@Transactional)"]
+    CONSUMER -->|"1. Check event_id"| INBOX[("inbox_event")]
+    CONSUMER -->|"2. sequence >= stored"| REVSTAT[("revocation_status")]
+    CONSUMER -. "Parse / DB Error (after 3 retries)" .-> REC["InboxFailureRecorder<br/>(REQUIRES_NEW -> FAILED)"]
+    CONSUMER -. "Reject to DLX" .-> DLQ["Queue: ocsp.certificate.status.dlq"]
+
+    KMS -->|"incert.reconciliation.manifest.v1"| MANQ["Queue: ocsp.reconciliation.manifest"]
+    MANQ --> RECON["OutboxReconciliationService"]
+    RECON --> MANSTATE[("reconciliation_manifest_state<br/>(Cluster-Shared id=1)")]
+    RECON -->|"REPLAY_EVENTS"| REQ["Queue: kms.reconciliation.request"]
+
