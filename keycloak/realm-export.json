@@ -2,7 +2,7 @@
   "realm": "incert",
   "enabled": true,
   "displayName": "Incert OCSP Identity",
-  "sslRequired": "NONE",
+  "sslRequired": "external",
   "registrationEmailAsUsername": false,
   "verifyEmail": false,
   "roles": {
@@ -67,25 +67,35 @@
       "name": "Incert OCSP Console",
       "enabled": true,
       "publicClient": true,
-      "directAccessGrantsEnabled": true,
+      "directAccessGrantsEnabled": false,
       "standardFlowEnabled": true,
-      "implicitFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
       "redirectUris": [
-        "http://localhost:8080/*",
-        "http://127.0.0.1:8080/*",
-        "http://localhost:8089/*",
-        "http://127.0.0.1:8089/*",
-        "http://localhost:9090/*",
-        "http://127.0.0.1:9090/*",
-        "https://localhost:8443/*",
-        "http://localhost:5173/*",
-        "http://localhost:3002/*",
-        "http://127.0.0.1:3002/*",
-        "http://localhost:3000/*",
-        "http://127.0.0.1:3000/*"
+        "http://localhost:8080/console/*",
+        "http://127.0.0.1:8080/console/*",
+        "http://localhost:8089/console/*",
+        "http://127.0.0.1:8089/console/*",
+        "http://localhost:9090/console/*",
+        "http://127.0.0.1:9090/console/*",
+        "https://localhost:8443/console/*",
+        "http://localhost:5173/console/*",
+        "http://localhost:3002/console/*",
+        "http://127.0.0.1:3002/console/*",
+        "http://localhost:3000/console/*",
+        "http://127.0.0.1:3000/console/*"
       ],
       "webOrigins": [
-        "*"
+        "http://localhost:3002",
+        "http://127.0.0.1:3002",
+        "http://localhost:8080",
+        "http://localhost:8089",
+        "http://localhost:9090",
+        "https://localhost:8443",
+        "http://localhost:5173",
+        "http://localhost:3000"
       ],
       "protocol": "openid-connect",
       "protocolMappers": [
@@ -100,6 +110,17 @@
             "access.token.claim": "true",
             "claim.name": "groups",
             "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "ocsp-responder-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "ocsp-responder",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
           }
         }
       ]
@@ -159,7 +180,6 @@
         "/ocsp-operators"
       ],
       "realmRoles": [
-        "ROLE_ADMIN",
         "ROLE_OPERATOR"
       ]
     },

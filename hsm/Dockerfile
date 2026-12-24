@@ -10,14 +10,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Configure default SoftHSM directories
-RUN mkdir -p /etc/softhsm2 /var/lib/softhsm/tokens /scripts \
+# Configure default SoftHSM directories & dedicated non-root user (UID/GID 10001 shared with ocsp-responder)
+RUN mkdir -p /etc/softhsm2 /var/lib/softhsm/tokens /run/p11-kit /scripts \
     && echo "directories.tokendir = /var/lib/softhsm/tokens" > /etc/softhsm2/softhsm2.conf \
     && echo "objectstore.backend = file" >> /etc/softhsm2/softhsm2.conf \
-    && echo "log.level = INFO" >> /etc/softhsm2/softhsm2.conf
+    && echo "log.level = INFO" >> /etc/softhsm2/softhsm2.conf \
+    && groupadd -g 10001 ocsp \
+    && useradd -u 10001 -g 10001 -M -s /sbin/nologin ocsp
 
 COPY hsm/init-hsm.sh /scripts/init-hsm.sh
-RUN chmod +x /scripts/init-hsm.sh
+RUN chmod 750 /scripts/init-hsm.sh \
+    && chown -R 10001:10001 /etc/softhsm2 /var/lib/softhsm /run/p11-kit /scripts
+
+USER 10001:10001
 
 ENV SOFTHSM2_CONF=/etc/softhsm2/softhsm2.conf
 # Default values only — override all of these via environment variables in docker-compose or Kubernetes secrets.

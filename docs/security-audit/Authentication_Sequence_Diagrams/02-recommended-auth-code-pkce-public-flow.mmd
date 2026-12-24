@@ -1,0 +1,20 @@
+sequenceDiagram
+    autonumber
+    participant B as Browser (ocsp-console)
+    participant RP as Public Reverse Proxy (HTTPS)
+    participant KC as Keycloak (https://auth.example.com)
+    participant BE as ocsp-responder (Spring Security)
+
+    B->>RP: GET https://ocsp-admin.example.com/console/
+    RP-->>B: SPA (no token yet)
+    B->>B: Generate PKCE code_verifier, code_challenge (S256), state, nonce
+    B->>KC: GET https://auth.example.com/realms/incert/protocol/openid-connect/auth<br/>?response_type=code&code_challenge=...&code_challenge_method=S256&state=...
+    KC-->>B: 302 Redirect /console/login?code=...&state=...
+    B->>KC: POST https://auth.example.com/.../token (code + code_verifier)
+    KC-->>B: access_token (iss=https://auth.example.com/realms/incert, aud=ocsp-responder) + refresh_token
+    B->>RP: GET /api/v1/admin/dashboard (Authorization: Bearer access_token)
+    RP->>BE: Forwarded over internal TLS (trusted proxy headers)
+    BE->>KC: Fetch JWKS via Split-Horizon DNS (auth.example.com -> internal IP)
+    BE->>BE: Validate signature, exp, nbf, iss, aud=ocsp-responder, scoped roles
+    BE-->>B: 200 OK (Dashboard Data)
+

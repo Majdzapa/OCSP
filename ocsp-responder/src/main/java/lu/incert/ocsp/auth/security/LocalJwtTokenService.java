@@ -72,8 +72,16 @@ public class LocalJwtTokenService {
                 return Optional.empty();
             }
             JWTClaimsSet claims = signedJWT.getJWTClaimsSet();
+            Instant now = Instant.now();
             Date exp = claims.getExpirationTime();
-            if (exp == null || Instant.now().isAfter(exp.toInstant())) {
+            if (exp == null || now.isAfter(exp.toInstant())) {
+                return Optional.empty();
+            }
+            Date nbf = claims.getNotBeforeTime();
+            if (nbf != null && now.isBefore(nbf.toInstant())) {
+                return Optional.empty();
+            }
+            if (!effectiveIssuer().equals(claims.getIssuer())) {
                 return Optional.empty();
             }
 

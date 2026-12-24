@@ -87,8 +87,54 @@ public class SecurityConfig {
 
     public JwtDecoder jwtDecoder() {
         String jwkSetUri = keycloakProperties.effectiveJwkSetUri();
-        log.info("Initializing NimbusJwtDecoder for Keycloak with JWKS URI: {}", jwkSetUri);
-        return NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        String issuerUri = keycloakProperties.effectiveIssuerUri();
+        String requiredAudience = keycloakProperties.getAudience();
+        log.info("Initializing NimbusJwtDecoder for Keycloak (jwks={}, issuer={}, audience={})",
+                jwkSetUri, issuerUri, requiredAudience);
+
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        List<org.springframework.security.oauth2.core.OAuth2TokenValidator<org.springframework.security.oauth2.jwt.Jwt>> validators =
+                new java.util.ArrayList<>();
+        if (issuerUri != null && !issuerUri.isBlank()) {
+            validators.add(org.springframework.security.oauth2.jwt.JwtValidators.createDefaultWithIssuer(issuerUri));
+        } else {
+            validators.add(org.springframework.security.oauth2.jwt.JwtValidators.createDefault());
+        }
+        if (requiredAudience != null && !requiredAudience.isBlank()) {
+            validators.add(jwt -> {
+                List<String> aud = jwt.getAudience();
+                if (aud != null && aud.contains(requiredAudience)) {
+                    return org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.success();
+                }
+                return org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.failure(
+                        new org.springframework.security.oauth2.core.OAuth2Error(
+                                "invalid_token",
+                                "Required audience '" + requiredAudience + "' is missing",
+                                null
+                        )
+                );
+            });
+        }
+        decoder.setJwtValidator(new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(validators));
+        return decoder;
+    }
+
+    @Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<ClientCertificateAuthFilter> clientCertificateAuthFilterRegistration(
+            ClientCertificateAuthFilter filter) {
+        org.springframework.boot.web.servlet.FilterRegistrationBean<ClientCertificateAuthFilter> reg =
+                new org.springframework.boot.web.servlet.FilterRegistrationBean<>(filter);
+        reg.setEnabled(false);
+        return reg;
+    }
+
+    @Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<LocalBearerTokenAuthFilter> localBearerTokenAuthFilterRegistration(
+            LocalBearerTokenAuthFilter filter) {
+        org.springframework.boot.web.servlet.FilterRegistrationBean<LocalBearerTokenAuthFilter> reg =
+                new org.springframework.boot.web.servlet.FilterRegistrationBean<>(filter);
+        reg.setEnabled(false);
+        return reg;
     }
 
     /**
@@ -129,6 +175,12 @@ public class SecurityConfig {
             .securityMatcher("/api/v1/auth/**")
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)
+            .headers(headers -> headers
+                .frameOptions(fo -> fo.deny())
+                .contentTypeOptions(cto -> {})
+                .referrerPolicy(rp -> rp.policy(
+                        org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+            )
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
@@ -147,6 +199,14 @@ public class SecurityConfig {
         http
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)
+            .headers(headers -> headers
+                .frameOptions(fo -> fo.deny())
+                .contentTypeOptions(cto -> {})
+                .referrerPolicy(rp -> rp.policy(
+                        org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                .contentSecurityPolicy(csp -> csp.policyDirectives(
+                        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' http://localhost:* https://localhost:*; frame-ancestors 'none';"))
+            )
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
@@ -174,7 +234,7 @@ public class SecurityConfig {
             http.oauth2ResourceServer(oauth2 -> oauth2
                 .jwt(jwt -> jwt
                     .decoder(jwtDecoder())
-                    .jwtAuthenticationConverter(new KeycloakJwtAuthenticationConverter())
+                    .jwtAuthenticationConverter(new KeycloakJwtAuthenticationConverter(keycloakProperties.getClientId()))
                 )
             );
         } else {

@@ -1,0 +1,19 @@
+sequenceDiagram
+    autonumber
+    participant B as Browser (ocsp-console)
+    participant N as Nginx (:3002 / :80)
+    participant BE as ocsp-responder (:8080)
+    participant KC_PUB as Keycloak Public (localhost:8081)
+    participant KC_INT as Keycloak Internal (keycloak:8081)
+
+    B->>BE: GET /api/v1/auth/config
+    BE-->>B: authServerUrl = KEYCLOAK_PUBLIC_URL (or keycloak:8081 if unset!)
+    B->>KC_PUB: GET /realms/incert/protocol/openid-connect/auth?response_type=token (Implicit, no state/PKCE)
+    KC_PUB-->>B: Redirect /console/login#access_token=... (iss = http://localhost:8081/realms/incert)
+    B->>B: Store access_token in localStorage (ocsp_bearer_token)
+    B->>BE: POST /api/v1/auth/login (Authorization: Bearer token)
+    BE->>KC_INT: Fetch JWKS (http://keycloak:8081/.../certs)
+    Note over BE: NimbusJwtDecoder.withJwkSetUri() skips iss & aud validation!
+    BE-->>B: 200 OK (masking issuer mismatch)
+    Note over B,KC_PUB: If issuer-uri validation is enabled without canonical KC_HOSTNAME,<br/>iss=localhost:8081 != keycloak:8081 causes 401!
+

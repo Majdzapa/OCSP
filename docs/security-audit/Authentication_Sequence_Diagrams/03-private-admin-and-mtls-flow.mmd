@@ -1,0 +1,18 @@
+sequenceDiagram
+    autonumber
+    participant OP as Internal Admin / Operator
+    participant GW as Private Admin Gateway / Port 8443 (mTLS)
+    participant PIF as PortIsolationFilter
+    participant CERT as ClientCertificateAuthFilter
+    participant TRUST as HotReloadableTrustManager (trusted_cas)
+    participant RBAC as OcspPermissionEvaluator
+
+    OP->>GW: HTTPS + Client X.509 Cert (/api/v1/admin/**)
+    GW->>TRUST: Verify client cert chain against active trusted_cas
+    TRUST-->>GW: Trusted CA verified
+    GW->>PIF: Forward request on adminPort (8089 / 8443)
+    PIF->>CERT: Extract jakarta.servlet.request.X509Certificate
+    CERT->>CERT: Match DB user_certificates (fingerprint, !revoked, validity)
+    CERT->>RBAC: Set InternalPrincipal + ROLE_* authorities
+    RBAC-->>OP: 200 OK (or 403 Forbidden if lacking permission)
+

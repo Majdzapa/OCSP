@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    participant C as Client (SPA / API)
+    participant SEC as SecurityConfig (FilterChain @Order 3)
+    participant DEC as NimbusJwtDecoder (iss + aud + exp)
+    participant CONV as KeycloakJwtAuthenticationConverter
+    participant CTRL as Admin Controller (@PreAuthorize)
+    participant EVAL as OcspPermissionEvaluator
+
+    C->>SEC: Request /api/v1/admin/signers (Bearer JWT)
+    SEC->>DEC: decode(token)
+    DEC->>DEC: Verify RS256 signature (JWKS), exp, nbf, iss == canonical, aud == ocsp-responder
+    alt Invalid signature / expired / wrong iss or aud
+        DEC-->>C: 401 Unauthorized
+    end
+    DEC-->>CONV: Validated Jwt
+    CONV->>CONV: Extract realm_access.roles + resource_access[client-id].roles (NO wildcard/substring)
+    CONV-->>CTRL: JwtAuthenticationToken (InternalPrincipal + ROLE_*)
+    CTRL->>EVAL: hasPermission(null, 'SIGNING_CERT_ACTIVATE')
+    alt Missing ROLE_ADMIN
+        EVAL-->>C: 403 Forbidden
+    end
+    EVAL-->>CTRL: true
+    CTRL-->>C: 200 OK
+

@@ -16,6 +16,7 @@ public class KeycloakProperties {
     private String clientId;
     private String jwkSetUri;
     private String issuerUri;
+    private String audience = "ocsp-responder";
 
     public String effectivePublicUrl() {
         return publicUrl != null && !publicUrl.isBlank() ? publicUrl : authServerUrl;
@@ -25,5 +26,15 @@ public class KeycloakProperties {
         return jwkSetUri != null && !jwkSetUri.isBlank()
                 ? jwkSetUri
                 : authServerUrl + "/realms/" + realm + "/protocol/openid-connect/certs";
+    }
+
+    public String effectiveIssuerUri() {
+        if (issuerUri != null && !issuerUri.isBlank()) {
+            return issuerUri;
+        }
+        String base = effectivePublicUrl();
+        return (base != null && !base.isBlank() && realm != null && !realm.isBlank())
+                ? base.replaceAll("/+$", "") + "/realms/" + realm
+                : null;
     }
 }

@@ -1,0 +1,18 @@
+sequenceDiagram
+    autonumber
+    participant B as Browser (ocsp-console)
+    participant BE as ocsp-responder
+    participant KC as Keycloak (https://auth.example.com)
+
+    Note over B: Token Expired (401 from /api/v1/admin/**) or User Clicks Sign Out
+    B->>B: clearAuthStorage() (remove ocsp_bearer_token, ocsp_id_token, ocsp_auth_user)
+    B->>B: Strip URL hash if present
+    alt Keycloak OIDC Mode
+        B->>KC: GET /realms/incert/protocol/openid-connect/logout<br/>?client_id=ocsp-console&post_logout_redirect_uri=...&id_token_hint=...
+        KC->>KC: Terminate SSO session
+        KC-->>B: 302 Redirect to /console/login
+    else Self-Managed JWT Mode
+        B-->>B: Navigate to /console/login
+        Note over BE: Recommendation: Add jti / token blacklist or short TTL + refresh rotation
+    end
+

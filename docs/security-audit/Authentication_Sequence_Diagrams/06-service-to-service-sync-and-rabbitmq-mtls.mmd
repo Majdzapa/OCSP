@@ -1,0 +1,16 @@
+sequenceDiagram
+    autonumber
+    participant KMS as External KMS / CA
+    participant RMQ as RabbitMQ 3.13 (AMQPS :5671 mTLS)
+    participant RESP as ocsp-responder
+    participant KC as Keycloak (:8081)
+
+    Note over KMS,RMQ: Service-to-Service Event Sync (Mutual TLS)
+    KMS->>RMQ: Publish CertificateStatusChanged (client cert verified via verify_peer)
+    RMQ->>RESP: Deliver over AMQPS :5671 (client-keystore.p12 + client-truststore.p12)
+    RESP->>RESP: Transactional Inbox + Sequence Check
+
+    Note over RESP,KC: Service Account (ocsp-user-sync)
+    RESP->>KC: POST /realms/incert/protocol/openid-connect/token<br/>(grant_type=client_credentials, client_id=ocsp-user-sync, secret=ENV_VAR)
+    KC-->>RESP: Service Access Token (view-users / manage-users)
+

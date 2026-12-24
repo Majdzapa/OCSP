@@ -55,8 +55,8 @@ init_token_if_missing() {
 init_token_if_missing "${HSM_TOKEN_LABEL}" "${HSM_SO_PIN}" "${HSM_PIN}"
 init_token_if_missing "${HSM_SECONDARY_TOKEN_LABEL}" "${HSM_SECONDARY_SO_PIN}" "${HSM_SECONDARY_PIN}"
 
-# Ensure tokens directory is accessible
-chmod -R 777 /var/lib/softhsm/tokens /etc/softhsm2 2>/dev/null || true
+# Ensure tokens directory is restricted to the ocsp user/group (no world-writable 777)
+chmod -R 750 /var/lib/softhsm/tokens /etc/softhsm2 2>/dev/null || true
 
 echo "=== [HSM Service] SoftHSM2 tokens ready. No keys or certificates are pre-provisioned. ==="
 
@@ -64,7 +64,7 @@ if [ -n "${HSM_P11KIT_SOCKET:-}" ]; then
     SOCKET_DIR="$(dirname "${HSM_P11KIT_SOCKET}")"
     mkdir -p "${SOCKET_DIR}"
     rm -f "${HSM_P11KIT_SOCKET}"
-    chmod 777 "${SOCKET_DIR}"
+    chmod 750 "${SOCKET_DIR}"
     echo "[*] Exposing SoftHSM2 token '${HSM_TOKEN_LABEL}' via p11-kit server at ${HSM_P11KIT_SOCKET}..."
     exec p11-kit server -f -n "${HSM_P11KIT_SOCKET}" -p "${HSM_PKCS11_LIBRARY:-/usr/lib/softhsm/libsofthsm2.so}" "pkcs11:token=${HSM_TOKEN_LABEL}"
 fi

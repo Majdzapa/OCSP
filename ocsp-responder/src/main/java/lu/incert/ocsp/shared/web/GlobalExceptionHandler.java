@@ -57,9 +57,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleBadRequestBinding(
             Exception ex,
             HttpServletRequest request) {
-        String msg = ex.getMessage() != null ? ex.getMessage() : "Malformed request";
-        log.warn("Bad request [path={}]: {}", safePath(request), msg);
-        return buildResponse(HttpStatus.BAD_REQUEST, msg, request, null);
+        String rawMsg = ex.getMessage() != null ? ex.getMessage() : "Malformed request";
+        log.warn("Bad request [path={}]: {}", safePath(request), rawMsg);
+        String clientMsg = (ex instanceof HttpMessageNotReadableException)
+                ? "Malformed request payload"
+                : rawMsg;
+        return buildResponse(HttpStatus.BAD_REQUEST, clientMsg, request, null);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

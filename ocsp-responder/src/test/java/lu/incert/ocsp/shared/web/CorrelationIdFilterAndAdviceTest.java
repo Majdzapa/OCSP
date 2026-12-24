@@ -110,5 +110,16 @@ class CorrelationIdFilterAndAdviceTest {
         assertThat(missingResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(missingResp.getBody()).containsEntry("status", 404);
     }
+
+    @Test
+    void badRequestJsonParseDoesNotLeakJacksonInternals() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/client/check");
+        var ex = new org.springframework.http.converter.HttpMessageNotReadableException(
+                "JSON parse error: Cannot map null into type boolean (set DeserializationConfig.DeserializationFeature)",
+                new org.springframework.mock.http.MockHttpInputMessage(new byte[0]));
+        ResponseEntity<Map<String, Object>> resp = advice.handleBadRequestBinding(ex, request);
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(resp.getBody()).containsEntry("error", "Malformed request payload");
+    }
 }
 

@@ -62,39 +62,112 @@ export const LoginPage = () => {
             setMtlsLoading(false);
         }
     };
-    // Handle the redirect back from Keycloak: the token arrives in the URL fragment.
+    // Handle OAuth 2.0 Authorization Code + PKCE callback (?code=...&state=...)
     useEffect(() => {
-        const hash = window.location.hash;
-        if (!hash.includes('access_token='))
-            return;
-        const params = new URLSearchParams(hash.replace(/^#/, ''));
-        const token = params.get('access_token');
-        const idToken = params.get('id_token');
-        if (!token)
-            return;
-        setLoading(true);
-        loginWithToken(token, idToken)
-            .then(() => {
-            // Remove the token from the address bar.
+        const query = new URLSearchParams(window.location.search);
+        const code = query.get('code');
+        const returnedState = query.get('state');
+        const oidcError = query.get('error');
+        if (oidcError) {
+            setError(`Keycloak authentication failed: ${query.get('error_description') || oidcError}`);
             window.history.replaceState(null, '', window.location.pathname);
-            navigate(from, { replace: true });
-        })
-            .catch((err) => {
-            setError(err instanceof Error ? err.message : 'Keycloak authentication failed');
-            setLoading(false);
+            return;
+        }
+        if (!code)
+            return;
+
+        const expectedState = sessionStorage.getItem('ocsp_oidc_state');
+        const codeVerifier = sessionStorage.getItem('ocsp_pkce_verifier');
+        sessionStorage.removeItem('ocsp_oidc_state');
+        sessionStorage.removeItem('ocsp_pkce_verifier');
+        window.history.replaceState(null, '', window.location.pathname);
+
+        if (!expectedState || returnedState !== expectedState) {
+            setError('Invalid OIDC state parameter (possible CSRF). Please try signing in again.');
+            return;
+        }
+        if (!codeVerifier) {
+            setError('Missing PKCE code verifier. Please try signing in again.');
+            return;
+        }
+
+        const kc = authConfig?.keycloak;
+        if (!kc?.authServerUrl || !kc.realm || !kc.clientId) {
+            return;
+        }
+
+        const consoleBase = (import.meta.env.BASE_URL || '/console/').replace(/\/$/, '');
+        const redirectUri = `${window.location.origin}${consoleBase}/login`;
+
+        setLoading(true);
+        const tokenBody = new URLSearchParams({
+            grant_type: 'authorization_code',
+            client_id: kc.clientId,
+            code,
+            redirect_uri: redirectUri,
+            code_verifier: codeVerifier,
         });
-    }, [location.hash, loginWithToken, navigate, from]);
-    const redirectToKeycloak = () => {
+
+        fetch(`${kc.authServerUrl}/realms/${kc.realm}/protocol/openid-connect/token`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: tokenBody.toString(),
+        })
+            .then(async (res) => {
+                const payload = await res.json();
+                if (!res.ok || !payload.access_token) {
+                    throw new Error(payload.error_description || payload.error || 'Token exchange failed');
+                }
+                return loginWithToken(payload.access_token, payload.id_token || null);
+            })
+            .then(() => {
+                navigate(from, { replace: true });
+            })
+            .catch((err) => {
+                setError(err instanceof Error ? err.message : 'Keycloak authentication failed');
+                setLoading(false);
+            });
+    }, [location.search, authConfig, loginWithToken, navigate, from]);
+
+    const toBase64Url = (bytes) =>
+        btoa(String.fromCharCode(...bytes))
+            .replace(/\+/g, '-')
+            .replace(/\//g, '_')
+            .replace(/=+$/, '');
+
+    const redirectToKeycloak = async () => {
         const kc = authConfig?.keycloak;
         if (!kc?.authServerUrl || !kc.realm || !kc.clientId) {
             setError('Keycloak configuration is not available. Check server auth config.');
             return;
         }
+        if (!window.crypto?.subtle) {
+            setError('WebCrypto API (HTTPS or localhost) is required for PKCE authentication.');
+            return;
+        }
+        const verifierBytes = new Uint8Array(32);
+        const stateBytes = new Uint8Array(16);
+        window.crypto.getRandomValues(verifierBytes);
+        window.crypto.getRandomValues(stateBytes);
+        const codeVerifier = toBase64Url(verifierBytes);
+        const state = toBase64Url(stateBytes);
+        const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier));
+        const codeChallenge = toBase64Url(new Uint8Array(digest));
+
+        sessionStorage.setItem('ocsp_pkce_verifier', codeVerifier);
+        sessionStorage.setItem('ocsp_oidc_state', state);
+
         const consoleBase = (import.meta.env.BASE_URL || '/console/').replace(/\/$/, '');
         const redirectUri = encodeURIComponent(`${window.location.origin}${consoleBase}/login`);
         window.location.href =
             `${kc.authServerUrl}/realms/${kc.realm}/protocol/openid-connect/auth` +
-                `?client_id=${kc.clientId}&redirect_uri=${redirectUri}&response_type=token&scope=openid%20profile%20email`;
+                `?client_id=${encodeURIComponent(kc.clientId)}` +
+                `&redirect_uri=${redirectUri}` +
+                `&response_type=code` +
+                `&scope=openid%20profile%20email` +
+                `&state=${encodeURIComponent(state)}` +
+                `&code_challenge=${encodeURIComponent(codeChallenge)}` +
+                `&code_challenge_method=S256`;
     };
     const handleSubmit = async (e) => {
         e.preventDefault();

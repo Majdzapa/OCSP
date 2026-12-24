@@ -24,20 +24,25 @@ COPY build/site/ ./src/main/resources/static/docs/
 
 RUN --mount=type=cache,target=/root/.m2 mvn package -Dmaven.test.skip=true --batch-mode
 
-# Stage 3: Runtime image with SoftHSM2 PKCS#11 library and unified JAR
-FROM eclipse-temurin:25-jdk-jammy
+# Stage 3: Runtime image with SoftHSM2 PKCS#11 library and unified JAR (non-root JRE)
+FROM eclipse-temurin:25-jre-jammy
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     softhsm2 \
     p11-kit-modules \
     curl \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /usr/lib/pkcs11 \
-    && ln -sf /usr/lib/*/pkcs11/p11-kit-client.so /usr/lib/pkcs11/p11-kit-client.so
+    && mkdir -p /usr/lib/pkcs11 /var/lib/softhsm/tokens /etc/softhsm2 /run/p11-kit \
+    && ln -sf /usr/lib/*/pkcs11/p11-kit-client.so /usr/lib/pkcs11/p11-kit-client.so \
+    && groupadd -g 10001 ocsp \
+    && useradd -u 10001 -g 10001 -M -s /sbin/nologin ocsp
 
 WORKDIR /app
 
 COPY --from=build /build/target/ocsp-responder-*.jar /app/app.jar
+RUN chown -R 10001:10001 /app /var/lib/softhsm /etc/softhsm2 /run/p11-kit
+
+USER 10001:10001
 
 ENV SOFTHSM2_CONF=/etc/softhsm2/softhsm2.conf
 

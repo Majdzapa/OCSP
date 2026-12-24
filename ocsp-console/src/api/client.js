@@ -25,13 +25,16 @@ export const clearAuthStorage = () => {
     delete ocspClientApi.defaults.headers.common['Authorization'];
 };
 // Auto logout on 401 Unauthorized
-api.interceptors.response.use((response) => response, (error) => {
-    if (error.response?.status === 401) {
-        clearAuthStorage();
-        window.dispatchEvent(new CustomEvent('ocsp:unauthorized'));
-    }
-    return Promise.reject(error);
-});
+const attachUnauthorizedInterceptor = (instance) => {
+    instance.interceptors.response.use((response) => response, (error) => {
+        if (error.response?.status === 401) {
+            clearAuthStorage();
+            window.dispatchEvent(new CustomEvent('ocsp:unauthorized'));
+        }
+        return Promise.reject(error);
+    });
+};
+attachUnauthorizedInterceptor(api);
 // ---- Authentication ----
 const authApi = axios.create({
     baseURL: '/api/v1/auth',
@@ -77,6 +80,8 @@ ocspClientApi.interceptors.request.use((config) => {
     }
     return config;
 });
+attachUnauthorizedInterceptor(ocspClientApi);
+attachUnauthorizedInterceptor(authApi);
 // ---- Dashboard ----
 export const getDashboardStats = () => api.get('/dashboard/stats').then((r) => r.data);
 // ---- Revocation Activity ----

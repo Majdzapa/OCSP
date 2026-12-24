@@ -45,21 +45,61 @@ public class OcspClientController {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         boolean authenticated = auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken);
         OcspCheckRequest effectiveRequest = request;
-        if (!authenticated && request.responderUrl() != null && !request.responderUrl().isBlank()) {
-            // SSRF guard: unauthenticated public requests always target the configured local defaultResponderUrl
-            effectiveRequest = new OcspCheckRequest(
-                request.serialHex(),
-                request.serialHexes(),
-                request.certificatePem(),
-                request.issuerPem(),
-                request.trustedResponderPem(),
-                request.includeNonce(),
-                request.method(),
-                clientProperties.getDefaultResponderUrl()
-            );
+        String defaultUrl = clientProperties.getDefaultResponderUrl();
+        if (request.responderUrl() != null && !request.responderUrl().isBlank()
+                && !request.responderUrl().trim().equals(defaultUrl)) {
+            if (!authenticated) {
+                // SSRF guard: unauthenticated public requests always target the configured local defaultResponderUrl
+                effectiveRequest = new OcspCheckRequest(
+                    request.serialHex(),
+                    request.serialHexes(),
+                    request.certificatePem(),
+                    request.issuerPem(),
+                    request.trustedResponderPem(),
+                    request.includeNonce(),
+                    request.method(),
+                    defaultUrl
+                );
+            } else {
+                boolean isAdmin = auth.getAuthorities().stream()
+                        .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+                if (!isAdmin) {
+                    throw new org.springframework.security.access.AccessDeniedException(
+                            "Only ROLE_ADMIN may specify a custom responderUrl");
+                }
+                validateCustomResponderUrl(request.responderUrl().trim());
+            }
         }
         OcspCheckResult result = clientService.check(effectiveRequest);
         return ResponseEntity.ok(result);
+    }
+
+    private static void validateCustomResponderUrl(String rawUrl) {
+        try {
+            java.net.URI uri = java.net.URI.create(rawUrl);
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
+            if (!"http".equals(scheme) && !"https".equals(scheme)) {
+                throw new IllegalArgumentException("responderUrl must use http or https scheme");
+            }
+            String host = uri.getHost();
+            if (host == null || host.isBlank()) {
+                throw new IllegalArgumentException("responderUrl must contain a valid host");
+            }
+            java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName(host);
+            for (java.net.InetAddress addr : addresses) {
+                if (addr.isAnyLocalAddress()
+                        || addr.isLoopbackAddress()
+                        || addr.isLinkLocalAddress()
+                        || addr.isSiteLocalAddress()
+                        || addr.isMulticastAddress()) {
+                    throw new IllegalArgumentException("responderUrl resolves to a restricted internal or link-local address");
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid responderUrl: " + e.getMessage());
+        }
     }
 
     @Operation(summary = "Get client configuration info", description = "Returns service version, default responder URL, and RFC specifications supported")
