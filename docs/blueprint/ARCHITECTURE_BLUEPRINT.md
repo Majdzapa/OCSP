@@ -53,3 +53,4 @@ All domain packages live under `lu.incert.ocsp.*` and are verified by `Architect
 ## 5. Security & Agentless Observability
 - **Hardened Production Defaults (`application-prod.yml`):** `spring.profiles.active` defaults to `prod` (`security.port-isolation.enabled=true`, `app.security.tls.enabled=true`, Swagger/OpenAPI disabled, `OTEL_TRACES_SAMPLER_PROBABILITY=0.1`).
 - **Agentless OpenTelemetry:** Native `spring-boot-starter-opentelemetry` + `micrometer-tracing-bridge-otel` + `ObservationRegistry` (no `-javaagent` bytecode instrumentation on Java 25 / PKCS#11 JNI), propagating W3C `traceparent` + `X-Correlation-Id` across HTTP and RabbitMQ.
+

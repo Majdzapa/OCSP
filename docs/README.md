@@ -25,3 +25,4 @@ For a production PKI / Validation Authority project, the following documentation
 4. **Protocol & Compliance Evidence (`docs/rfc6960-assessment/`):** Normative compliance matrix traced directly to source files and automated tests.
 5. **API & Data Contracts:** OpenAPI/Swagger spec (disabled in `prod`, exported in CI) + Flyway clean schema baselines (`mysql/` & `postgresql/`).
 6. **Project Governance & AI Constitution (`.specify/memory/constitution.md`):** Non-negotiable engineering, security, and testing gates.
+

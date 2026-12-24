@@ -67,3 +67,4 @@ flowchart TD
 1. Operator opens **Cert Checker** (`CertCheckerPage.js`) and pastes the Issuing CA PEM.
 2. In **Single** mode or **Multi-CertID Batch** mode (1–10 serials under the same Issuing CA), `POST /api/v1/client/check` builds one `OCSPRequest` containing 1..10 `CertID`s.
 3. `OcspClientService` sends the DER request (`POST` or `GET`), verifies the response signature, CA delegation, Nonce echo, and `[thisUpdate, nextUpdate]` freshness across every `SingleResponse`, and renders both the per-certificate table and an equivalent `openssl ocsp ... -serial ...` command.
+
