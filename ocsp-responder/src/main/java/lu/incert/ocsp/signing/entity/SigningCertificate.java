@@ -2,6 +2,8 @@ package lu.incert.ocsp.signing.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 
@@ -35,7 +37,8 @@ public class SigningCertificate {
     private String keyLabel;
 
     @Lob
-    @Column(name = "certificate_pem", nullable = false, columnDefinition = "TEXT")
+    @JdbcTypeCode(SqlTypes.LONGVARCHAR)
+    @Column(name = "certificate_pem", nullable = false)
     private String certificatePem;
 
     @Column(name = "subject_dn", nullable = false, length = 500)

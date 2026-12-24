@@ -4,6 +4,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -48,7 +50,8 @@ public class ReconciliationManifestState {
     @Column(name = "pending_outbox_events", nullable = false)
     private long pendingOutboxEvents;
 
-    @Column(name = "manifest_json", nullable = false, columnDefinition = "TEXT")
+    @JdbcTypeCode(SqlTypes.LONGVARCHAR)
+    @Column(name = "manifest_json", nullable = false)
     private String manifestJson;
 
     @Column(name = "updated_at", nullable = false)
