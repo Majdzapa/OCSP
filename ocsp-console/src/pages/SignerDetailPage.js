@@ -248,7 +248,7 @@ function SignerArchitectureGraph({ signer, selectedKeyId, onSelectKey, onSelectT
                                 width={laneWidth}
                                 height={lane.laneH}
                                 rx="12"
-                                fill="rgba(15, 23, 42, 0.42)"
+                                fill="var(--mantine-color-default)"
                                 stroke={laneStroke}
                                 strokeWidth="1"
                                 strokeDasharray="4 4"
@@ -891,10 +891,10 @@ export const SignerDetailPage = () => {
                             Back to OCSP Signers
                         </Button>
                         <Group gap="xs" wrap="wrap">
-                            <ThemeIcon size={34} radius="md" variant="gradient" gradient={{ from: 'indigo', to: 'teal' }}>
+                            <ThemeIcon size={34} radius="md" variant="filled" color="indigo">
                                 <IconHierarchy2 size={20} />
                             </ThemeIcon>
-                            <Title order={2} c="white">{signer.name}</Title>
+                            <Title order={2}>{signer.name}</Title>
                             <SignerStatusBadge status={signer.status} size="md" />
                             <Code>{signer.code}</Code>
                         </Group>
@@ -971,11 +971,11 @@ export const SignerDetailPage = () => {
                 {/* ============================================================= */}
                 {/* INTERACTIVE ARCHITECTURE GRAPH                                */}
                 {/* ============================================================= */}
-                <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)' }}>
                     <Group justify="space-between" mb="sm" wrap="wrap">
                         <Group gap="xs">
                             <IconHierarchy2 size={18} color="#818cf8" />
-                            <Text fw={700} size="sm" c="white">Signer Architecture Graph (Live Topology)</Text>
+                            <Text fw={700} size="sm">Signer Architecture Graph (Live Topology)</Text>
                             <Badge size="xs" color="indigo" variant="light">CLICK NODES TO INSPECT OR ACT</Badge>
                         </Group>
                         <Group gap="sm" wrap="wrap">
@@ -1011,7 +1011,7 @@ export const SignerDetailPage = () => {
                             <Group justify="space-between" wrap="wrap" gap="xs">
                                 <Group gap="xs">
                                     <KeyStatusBadge status={selectedKey.status} />
-                                    <Text size="xs" fw={700} c="white">Selected Key #{selectedKey.id}:</Text>
+                                    <Text size="xs" fw={700}>Selected Key #{selectedKey.id}:</Text>
                                     <Code fz={11}>{selectedKey.keyLabel}</Code>
                                     <Badge size="xs" color="cyan" variant="light">{selectedKey.keyAlgorithm} {selectedKey.keySize}</Badge>
                                     <Text size="xs" c="dimmed">Token: <Code fz={11}>{selectedKey.tokenDeviceCode || 'HSM'}</Code></Text>
@@ -1084,11 +1084,11 @@ export const SignerDetailPage = () => {
                 {/* ============================================================= */}
                 {/* BOUND TOKENS TABLE                                            */}
                 {/* ============================================================= */}
-                <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)' }}>
+                <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)' }}>
                     <Group justify="space-between" mb="sm">
                         <Group gap="xs">
                             <IconCpu size={18} color="#38bdf8" />
-                            <Title order={4} c="white">Bound HSM Crypto Tokens ({(signer.tokens || []).length})</Title>
+                            <Title order={4}>Bound HSM Crypto Tokens ({(signer.tokens || []).length})</Title>
                         </Group>
                         <Group gap="xs">
                             <Text size="xs" c="dimmed">Deactivating a token disables all keys inside it</Text>
@@ -1211,11 +1211,11 @@ export const SignerDetailPage = () => {
                 {/* ============================================================= */}
                 {/* KEYS OWNED BY THIS SIGNER — GROUPED BY TOKEN & IN ORDER       */}
                 {/* ============================================================= */}
-                <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)' }}>
+                <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)' }}>
                     <Group justify="space-between" mb="sm" wrap="wrap">
                         <Group gap="xs">
                             <IconKey size={18} color="#818cf8" />
-                            <Title order={4} c="white">Keys Owned by This Signer ({signerKeys.length})</Title>
+                            <Title order={4}>Keys Owned by This Signer ({signerKeys.length})</Title>
                             <Badge size="xs" color="indigo" variant="light">EXCLUSIVE SIGNER ISOLATION</Badge>
                             <Badge size="xs" color="teal" variant="light">GROUPED BY TOKEN · ORDERED</Badge>
                         </Group>
@@ -1508,7 +1508,7 @@ export const SignerDetailPage = () => {
                 {certModalKey && (
                     <Stack gap="md">
                         {certModalKey.hasCertificate && certModalKey.certificatePem && (
-                            <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.22)' }}>
+                            <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)' }}>
                                 <Group justify="space-between" mb={6}>
                                     <Group gap="xs">
                                         <Badge color={certModalKey.status === 'EXPIRED' ? 'red' : 'teal'} variant="filled">
@@ -1675,7 +1675,7 @@ export const SignerDetailPage = () => {
                 <Stack gap="md">
                     <Radio.Group label="Choose Deactivation Scope" value={deactivateScope} onChange={setDeactivateScope}>
                         <Stack gap="sm" mt="xs">
-                            <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.2)' }}>
+                            <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)' }}>
                                 <Radio
                                     value="THIS_NODE"
                                     label={deactivateTarget?.type === 'token' ? 'This Node Only (JVM Session C_Logout)' : 'This Node Only (Pause in local JVM)'}

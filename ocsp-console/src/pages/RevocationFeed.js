@@ -70,8 +70,8 @@ export function RevocationFeed() {
         </Alert>)}
 
       <Card p="md" radius="md" style={{
-            backgroundColor: 'var(--mantine-color-dark-6)',
-            border: '1px solid var(--mantine-color-dark-4)',
+            backgroundColor: 'var(--mantine-color-body)',
+            border: '1px solid var(--mantine-color-default-border)',
         }}>
         <Table.ScrollContainer minWidth={750}>
           <Table verticalSpacing="xs" highlightOnHover>

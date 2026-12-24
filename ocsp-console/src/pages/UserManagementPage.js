@@ -259,7 +259,7 @@ export const UserManagementPage = () => {
                     <div>
                         <Group gap="xs">
                             <IconUsers size={28} color="#818cf8" />
-                            <Title order={2} c="white">User Management &amp; RBAC</Title>
+                            <Title order={2}>User Management &amp; RBAC</Title>
                             <Badge color={isKeycloak ? 'orange' : 'indigo'} variant="light">
                                 {isKeycloak ? 'KEYCLOAK MODE' : 'SELF_MANAGEMENT MODE'}
                             </Badge>
@@ -299,7 +299,7 @@ export const UserManagementPage = () => {
                     </Alert>
                 )}
 
-                <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)' }}>
+                <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)' }}>
                     {loading ? (
                         <Group justify="center" py="xl"><Loader size="md" /></Group>
                     ) : (
@@ -321,7 +321,7 @@ export const UserManagementPage = () => {
                                         <Table.Tr key={u.id}>
                                             <Table.Td>
                                                 <Group gap="xs">
-                                                    <Text fw={600} size="sm" c="white">{u.username}</Text>
+                                                    <Text fw={600} size="sm">{u.username}</Text>
                                                     {currentUser?.username === u.username && (
                                                         <Badge size="xs" variant="outline" color="cyan">YOU</Badge>
                                                     )}

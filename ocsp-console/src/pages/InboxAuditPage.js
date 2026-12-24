@@ -98,7 +98,7 @@ export function InboxAuditPage() {
         <div>
           <Group gap="xs">
             <IconInbox size={26} color="#818cf8"/>
-            <Title order={2} c="white">
+            <Title order={2}>
               Responder Inbox &amp; Event Audit
             </Title>
           </Group>
@@ -127,18 +127,18 @@ export function InboxAuditPage() {
       {/* KPI Metrics */}
       <Grid mb="lg">
         <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
-          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)' }}>
+          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)' }}>
             <Text fz="xs" tt="uppercase" fw={700} c="dimmed">
               Inbox Events Received
             </Text>
-            <Text fz="xl" fw={700} c="white" mt={4}>
+            <Text fz="xl" fw={700} mt={4}>
               {stats?.totalReceived ?? '--'}
             </Text>
           </Card>
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
-          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)' }}>
+          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)' }}>
             <Text fz="xs" tt="uppercase" fw={700} c="dimmed">
               Successfully Processed
             </Text>
@@ -149,7 +149,7 @@ export function InboxAuditPage() {
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
-          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)' }}>
+          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)' }}>
             <Text fz="xs" tt="uppercase" fw={700} c="dimmed">
               Skipped / Duplicates
             </Text>
@@ -160,7 +160,7 @@ export function InboxAuditPage() {
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
-          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)' }}>
+          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)' }}>
             <Text fz="xs" tt="uppercase" fw={700} c="dimmed">
               Inbox Parity Status
             </Text>
@@ -199,7 +199,7 @@ export function InboxAuditPage() {
         </Alert>)}
 
       {/* Search & Filter */}
-      <Paper p="sm" radius="md" mb="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)' }}>
+      <Paper p="sm" radius="md" mb="md" style={{ backgroundColor: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)' }}>
         <Group>
           <TextInput placeholder="Filter by certificate serial hex..." leftSection={<IconSearch size={16}/>} value={searchSerial} onChange={(e) => setSearchSerial(e.currentTarget.value)} style={{ flex: 1 }} onKeyDown={(e) => {
             if (e.key === 'Enter')
@@ -218,7 +218,7 @@ export function InboxAuditPage() {
       </Paper>
 
       {/* Inbox Events Table */}
-      <Paper radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)', overflow: 'hidden' }}>
+      <Paper radius="md" style={{ backgroundColor: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)', overflow: 'hidden' }}>
         <Table verticalSpacing="sm" highlightOnHover>
           <Table.Thead style={{ backgroundColor: 'rgba(255, 255, 255, 0.02)' }}>
             <Table.Tr>

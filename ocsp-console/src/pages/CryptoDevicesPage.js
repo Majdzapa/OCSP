@@ -479,7 +479,7 @@ export const CryptoDevicesPage = () => {
                     <Box>
                         <Group gap="xs">
                             <IconCpu size={26} color="#38bdf8" />
-                            <Title order={2} c="white">HSM Devices &amp; Virtual Slots</Title>
+                            <Title order={2}>HSM Devices &amp; Virtual Slots</Title>
                             <Badge color="cyan" variant="light" size="sm">PATTERN 2 · ZERO PIN IN DB</Badge>
                         </Group>
                         <Text c="dimmed" size="sm" mt={2}>
@@ -495,7 +495,7 @@ export const CryptoDevicesPage = () => {
                                 <Button variant="light" color="teal" size="sm" leftSection={<IconSparkles size={15} />} onClick={() => openInitTokenModal()} disabled={providers.length === 0}>
                                     Create Vslot / Init Token
                                 </Button>
-                                <Button variant="gradient" gradient={{ from: 'indigo.6', to: 'violet.6' }} size="sm" leftSection={<IconPlus size={15} />} onClick={openCreateDevice} disabled={providers.length === 0}>
+                                <Button variant="filled" color="indigo" size="sm" leftSection={<IconPlus size={15} />} onClick={openCreateDevice} disabled={providers.length === 0}>
                                     Add Device
                                 </Button>
                             </>
@@ -529,7 +529,7 @@ export const CryptoDevicesPage = () => {
                         <Group justify="space-between" wrap="wrap" gap="xs">
                             <Group gap="xs">
                                 <IconServer size={18} color={readiness.ocspReady ? '#22c55e' : '#f59e0b'} />
-                                <Text fw={600} fz="sm" c="white">OCSP Readiness (<Code>/ocsp/health</Code>)</Text>
+                                <Text fw={600} fz="sm">OCSP Readiness (<Code>/ocsp/health</Code>)</Text>
                                 <Badge color={readiness.ocspReady ? 'teal' : 'orange'} variant="filled" size="sm">
                                     HTTP {readiness.httpStatus} · {readiness.status}
                                 </Badge>
@@ -573,7 +573,7 @@ export const CryptoDevicesPage = () => {
                         ) : (
                             <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
                                 {devices.map((d) => (
-                                    <Paper key={d.id} withBorder p="md" radius="md" style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)' }}>
+                                    <Paper key={d.id} withBorder p="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)' }}>
                                         <Group justify="space-between" mb="xs">
                                             <Group gap="xs">
                                                 <Badge size="sm" color={d.isDefault ? 'blue' : 'gray'} variant="filled">{d.deviceId}</Badge>
@@ -660,8 +660,7 @@ export const CryptoDevicesPage = () => {
                                         </Button>
                                         {isAdmin && (
                                             <Button
-                                                variant="gradient"
-                                                gradient={{ from: 'teal.6', to: 'cyan.6' }}
+                                                variant="filled" color="indigo"
                                                 size="sm"
                                                 leftSection={<IconSparkles size={15} />}
                                                 onClick={() => openInitTokenModal(selectedSlotsProviderObj, null)}

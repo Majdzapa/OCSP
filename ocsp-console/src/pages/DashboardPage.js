@@ -127,7 +127,7 @@ export function DashboardPage() {
                 accent: '#f43f5e',
             },
         ].map((card) => (<Box key={card.title}>
-            {loading ? (<Card padding="lg" radius="md" bg="var(--mantine-color-dark-6)">
+            {loading ? (<Card padding="lg" radius="md" >
                 <Skeleton height={80}/>
               </Card>) : (<StatCard {...card}/>)}
           </Box>))}
@@ -137,8 +137,8 @@ export function DashboardPage() {
       <Grid gutter="md">
         <Grid.Col span={{ base: 12, md: 8 }}>
           <Card padding="lg" radius="md" style={{
-            backgroundColor: 'var(--mantine-color-dark-6)',
-            border: '1px solid var(--mantine-color-dark-4)',
+            backgroundColor: 'var(--mantine-color-body)',
+            border: '1px solid var(--mantine-color-default-border)',
         }}>
             <Group justify="space-between" mb="md">
               <Text fw={600} fz="sm">Request Throughput</Text>
@@ -156,10 +156,10 @@ export function DashboardPage() {
                     <stop offset="95%" stopColor="#f43f5e" stopOpacity={0}/>
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="rgba(255,255,255,0.04)" vertical={false}/>
+                <CartesianGrid stroke="var(--mantine-color-default-border)" vertical={false}/>
                 <XAxis dataKey="time" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false}/>
                 <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false}/>
-                <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8 }}/>
+                <Tooltip contentStyle={{ background: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)', borderRadius: 8 }}/>
                 <Legend wrapperStyle={{ fontSize: 12 }}/>
                 <Area type="monotone" dataKey="requests" name="Req/s" stroke="#6366f1" fill="url(#reqGrad)" strokeWidth={2} dot={false}/>
                 <Area type="monotone" dataKey="errors" name="Error %" stroke="#f43f5e" fill="url(#errGrad)" strokeWidth={1.5} dot={false}/>
@@ -171,8 +171,8 @@ export function DashboardPage() {
         <Grid.Col span={{ base: 12, md: 4 }}>
           <Card padding="lg" radius="md" style={{
             height: '100%',
-            backgroundColor: 'var(--mantine-color-dark-6)',
-            border: '1px solid var(--mantine-color-dark-4)',
+            backgroundColor: 'var(--mantine-color-body)',
+            border: '1px solid var(--mantine-color-default-border)',
         }}>
             <Group justify="space-between" mb="md">
               <Text fw={600} fz="sm">PKCS#11 Signing Latency (ms)</Text>
@@ -186,10 +186,10 @@ export function DashboardPage() {
                     <stop offset="100%" stopColor="#059669"/>
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="rgba(255,255,255,0.04)" vertical={false}/>
+                <CartesianGrid stroke="var(--mantine-color-default-border)" vertical={false}/>
                 <XAxis dataKey="time" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false}/>
                 <YAxis tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false}/>
-                <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8 }}/>
+                <Tooltip contentStyle={{ background: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)', borderRadius: 8 }}/>
                 <Bar dataKey="latencyMs" name="Avg Latency (ms)" radius={[4, 4, 0, 0]} fill="url(#signGrad)"/>
               </BarChart>
             </ResponsiveContainer>
@@ -199,8 +199,8 @@ export function DashboardPage() {
 
       {/* System health — driven by real API data */}
       <Card padding="lg" radius="md" style={{
-            backgroundColor: 'var(--mantine-color-dark-6)',
-            border: '1px solid var(--mantine-color-dark-4)',
+            backgroundColor: 'var(--mantine-color-body)',
+            border: '1px solid var(--mantine-color-default-border)',
         }}>
         <Text fw={600} fz="sm" mb="sm">System Health &amp; Topology</Text>
         <Group gap="sm" wrap="wrap">

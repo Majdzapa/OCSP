@@ -421,7 +421,7 @@ export const SigningCertificatesPage = () => {
             }}>
                   Generate CSR from HSM
                 </Button>
-                <Button variant="gradient" gradient={{ from: 'indigo.6', to: 'violet.6' }} leftSection={<IconPlus size={16}/>} onClick={() => {
+                <Button variant="filled" color="indigo" leftSection={<IconPlus size={16}/>} onClick={() => {
                 setError(null);
                 setAddModalOpen(true);
             }}>
@@ -432,7 +432,7 @@ export const SigningCertificatesPage = () => {
         </Group>
 
         {/* HSM Configuration Info Bar */}
-        {hsmInfo && (<Paper withBorder p="sm" radius="md" style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)' }}>
+        {hsmInfo && (<Paper withBorder p="sm" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)' }}>
             <Stack gap="xs">
               <Group justify="space-between" wrap="wrap" gap="sm">
                 <Group gap="xs" wrap="wrap">
@@ -454,7 +454,7 @@ export const SigningCertificatesPage = () => {
               </Group>
 
               {providers.length > 0 && (<SimpleGrid cols={{ base: 1, md: Math.min(3, providers.length) }} spacing="xs">
-                  {providers.map((p) => (<Paper key={p.providerId} withBorder p="xs" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.22)' }}>
+                  {providers.map((p) => (<Paper key={p.providerId} withBorder p="xs" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)' }}>
                       <Group justify="space-between" mb={4}>
                         <Group gap={6}>
                           <Badge size="xs" color={p.providerId === hsmInfo.defaultProviderId ? 'blue' : 'gray'} variant="filled">
@@ -494,7 +494,7 @@ export const SigningCertificatesPage = () => {
 
         {/* Active Signing Certificates Summary */}
         {activeCerts.length > 0 && (<Paper withBorder p="lg" radius="md" style={{
-                backgroundColor: 'var(--mantine-color-dark-6)',
+                backgroundColor: 'var(--mantine-color-body)',
                 borderColor: 'rgba(34, 197, 94, 0.35)',
                 borderLeft: '4px solid var(--mantine-color-teal-5)',
             }}>
@@ -511,7 +511,7 @@ export const SigningCertificatesPage = () => {
             </Group>
 
             <Stack gap="sm" mt="sm">
-              {activeCerts.map((cert) => (<Paper key={cert.id} withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.2)' }}>
+              {activeCerts.map((cert) => (<Paper key={cert.id} withBorder p="sm" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)' }}>
                   <SimpleGrid cols={{ base: 1, md: 3 }} spacing="sm">
                     <Box>
                       <Text size="xs" c="dimmed" tt="uppercase" fw={700}>Alias / Subject DN</Text>
@@ -663,7 +663,7 @@ export const SigningCertificatesPage = () => {
                       const s = signers.find((item) => String(item.id) === String(csrSignerId));
                       if (!s) return null;
                       return (
-                        <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.22)' }}>
+                        <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)' }}>
                           <Stack gap={4}>
                             <Group justify="space-between">
                               <Text size="xs" c="dimmed" fw={700} tt="uppercase">Signer Summary</Text>
@@ -766,7 +766,7 @@ export const SigningCertificatesPage = () => {
                     const s = signers.find((item) => String(item.id) === String(selectedSignerId));
                     if (!s) return null;
                     return (
-                      <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.22)' }}>
+                      <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)' }}>
                         <Stack gap={4}>
                           <Group justify="space-between">
                             <Text size="xs" c="dimmed" fw={700} tt="uppercase">Bound Signer Configuration</Text>
@@ -801,8 +801,7 @@ export const SigningCertificatesPage = () => {
               </Button>
               <Button
                 type="submit"
-                variant="gradient"
-                gradient={{ from: 'indigo.6', to: 'violet.6' }}
+                variant="filled" color="indigo"
                 loading={actionLoading}
                 disabled={!selectedSignerId || signers.length === 0}
               >
@@ -828,7 +827,7 @@ export const SigningCertificatesPage = () => {
               </Group>)}
           </Group>} size="lg">
         {selectedCert && (<Stack gap="sm">
-            <Box p="xs" style={{ borderRadius: 6, backgroundColor: 'rgba(0,0,0,0.2)' }}>
+            <Box p="xs" style={{ borderRadius: 6, backgroundColor: 'var(--mantine-color-default)' }}>
               <Text size="xs" c="dimmed">Subject: <b>{selectedCert.subjectDn}</b></Text>
               <Text size="xs" c="dimmed">Issuer: <b>{selectedCert.issuerDn}</b></Text>
               <Text size="xs" c="dimmed">Serial: <code>{selectedCert.serialNumber}</code></Text>
@@ -953,7 +952,7 @@ export const SigningCertificatesPage = () => {
             )}
 
             {checkCapabilities?.liveIntrospected && (
-              <Paper withBorder p="xs" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.2)' }}>
+              <Paper withBorder p="xs" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)' }}>
                 <Text size="xs" fw={700} tt="uppercase" c="dimmed" mb={6}>Live HSM Mechanism Matrix</Text>
                 <Group gap={6} wrap="wrap" mb={6}>
                   {(checkCapabilities.keyAlgorithms || []).map((k) => (

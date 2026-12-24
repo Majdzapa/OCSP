@@ -139,7 +139,7 @@ export const SigningCertValidityPage = () => {
         <div>
           <Group gap="xs">
             <IconClock size={26} color="#818cf8"/>
-            <Title order={2} c="white">
+            <Title order={2}>
               Signing Certificate Validity &amp; Renewal Monitor
             </Title>
           </Group>
@@ -168,7 +168,7 @@ export const SigningCertValidityPage = () => {
           <Stack gap="xs" mt="xs">
             {report.alerts.map((a) => {
                 const certItem = report.certificates.find((c) => c.id === a.certificateId);
-                return (<Paper key={a.certificateId} p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.2)' }}>
+                return (<Paper key={a.certificateId} p="sm" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)', border: '1px solid rgba(255,255,255,0.2)' }}>
                   <Group justify="space-between" wrap="wrap">
                     <div>
                       <Group gap="xs">
@@ -178,7 +178,7 @@ export const SigningCertValidityPage = () => {
                         {a.active && (<Badge color="teal" variant="light" size="sm">
                             ACTIVE SIGNER
                           </Badge>)}
-                        <Text fw={700} fz="sm" c="white">
+                        <Text fw={700} fz="sm">
                           {a.alias}
                         </Text>
                       </Group>
@@ -209,18 +209,18 @@ export const SigningCertValidityPage = () => {
       {/* KPI Metrics */}
       <Grid mb="lg">
         <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
-          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)' }}>
+          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)' }}>
             <Text fz="xs" tt="uppercase" fw={700} c="dimmed">
               Total Signing Certs
             </Text>
-            <Text fz="xl" fw={700} c="white" mt={4}>
+            <Text fz="xl" fw={700} mt={4}>
               {report?.totalCount ?? '--'} ({report?.activeCount ?? 0} active)
             </Text>
           </Card>
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
-          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)' }}>
+          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)' }}>
             <Text fz="xs" tt="uppercase" fw={700} c="dimmed">
               Healthy (&gt; {threshold} Days)
             </Text>
@@ -231,7 +231,7 @@ export const SigningCertValidityPage = () => {
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
-          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)' }}>
+          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)' }}>
             <Text fz="xs" tt="uppercase" fw={700} c="dimmed">
               Expiring in ≤ {threshold} Days (Alert)
             </Text>
@@ -242,7 +242,7 @@ export const SigningCertValidityPage = () => {
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
-          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)' }}>
+          <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)' }}>
             <Text fz="xs" tt="uppercase" fw={700} c="dimmed">
               Expired
             </Text>
@@ -254,11 +254,11 @@ export const SigningCertValidityPage = () => {
       </Grid>
 
       {/* Certificates Validity Table */}
-      <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)' }}>
+      <Card padding="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)', border: '1px solid var(--mantine-color-default-border)' }}>
         <Group justify="space-between" mb="md">
           <Group gap="xs">
             <IconCertificate size={20} color="#818cf8"/>
-            <Text fw={700} c="white">
+            <Text fw={700}>
               Signing Certificates Validity &amp; Renewal Actions
             </Text>
           </Group>
@@ -284,7 +284,7 @@ export const SigningCertValidityPage = () => {
             <Table.Tbody>
               {report.certificates.map((cert) => (<Table.Tr key={cert.id}>
                   <Table.Td>
-                    <Text fw={600} fz="sm" c="white">
+                    <Text fw={600} fz="sm">
                       {cert.alias}
                     </Text>
                     <Group gap={6} mt={2}>

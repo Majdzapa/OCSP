@@ -176,7 +176,7 @@ export function CertCheckerPage({ publicMode = false }) {
             )}
             <Box>
               <Group gap="xs">
-                <Title order={3} fw={700} c="white">
+                <Title order={3} fw={700}>
                   {publicMode ? 'Incert Public OCSP Client & RFC 6960 Validator' : 'Certificate & OCSP Testing'}
                 </Title>
                 {publicMode && (
@@ -238,8 +238,8 @@ export function CertCheckerPage({ publicMode = false }) {
         {/* =================================================================== */}
         <Tabs.Panel value="ocsp-tester" pt="md">
           <Card p="lg" radius="md" mb="lg" style={{
-            backgroundColor: 'var(--mantine-color-dark-6)',
-            border: '1px solid var(--mantine-color-dark-4)',
+            backgroundColor: 'var(--mantine-color-body)',
+            border: '1px solid var(--mantine-color-default-border)',
         }}>
             <Text fw={700} fz="md" mb={4}>
               Configure OCSP Request
@@ -341,8 +341,8 @@ export function CertCheckerPage({ publicMode = false }) {
 
               <Grid.Col span={12}>
                 <Paper p="md" radius="sm" style={{
-            backgroundColor: 'var(--mantine-color-dark-5)',
-            border: '1px solid var(--mantine-color-dark-4)',
+            backgroundColor: 'var(--mantine-color-default)',
+            border: '1px solid var(--mantine-color-default-border)',
         }}>
                   <Group gap={6} align="center">
                     <Switch checked={includeNonce} onChange={(e) => setIncludeNonce(e.currentTarget.checked)} label="Include Nonce Extension (RFC 6960 §4.4.1)" color="indigo"/>
@@ -370,7 +370,7 @@ export function CertCheckerPage({ publicMode = false }) {
 
           {/* Test results */}
           {testResult && (<Card p="lg" radius="md" mb="lg" style={{
-                backgroundColor: 'var(--mantine-color-dark-6)',
+                backgroundColor: 'var(--mantine-color-body)',
                 border: '1px solid rgba(99,102,241,0.4)',
             }}>
               <Group justify="space-between" align="center" mb="md">
@@ -413,8 +413,8 @@ export function CertCheckerPage({ publicMode = false }) {
 
                 <Grid.Col span={{ base: 12, sm: 4 }}>
                   <Paper p="sm" radius="sm" style={{
-                backgroundColor: 'var(--mantine-color-dark-5)',
-                border: '1px solid var(--mantine-color-dark-4)',
+                backgroundColor: 'var(--mantine-color-default)',
+                border: '1px solid var(--mantine-color-default-border)',
             }}>
                     <Text fz="xs" c="dimmed">
                       Nonce Status
@@ -435,8 +435,8 @@ export function CertCheckerPage({ publicMode = false }) {
 
                 <Grid.Col span={{ base: 12, sm: 4 }}>
                   <Paper p="sm" radius="sm" style={{
-                backgroundColor: 'var(--mantine-color-dark-5)',
-                border: '1px solid var(--mantine-color-dark-4)',
+                backgroundColor: 'var(--mantine-color-default)',
+                border: '1px solid var(--mantine-color-default-border)',
             }}>
                     <Text fz="xs" c="dimmed">
                       Response Size
@@ -520,8 +520,8 @@ export function CertCheckerPage({ publicMode = false }) {
                           py={6}
                           radius="sm"
                           style={{
-                            backgroundColor: 'var(--mantine-color-dark-5)',
-                            border: '1px solid var(--mantine-color-dark-4)',
+                            backgroundColor: 'var(--mantine-color-default)',
+                            border: '1px solid var(--mantine-color-default-border)',
                           }}
                         >
                           <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -529,7 +529,7 @@ export function CertCheckerPage({ publicMode = false }) {
                               <Badge size="xs" color={color} variant="filled">
                                 {chk.outcome}
                               </Badge>
-                              <Text fz="xs" fw={600} c="white">
+                              <Text fz="xs" fw={600}>
                                 {chk.name}
                               </Text>
                             </Group>
@@ -565,7 +565,7 @@ export function CertCheckerPage({ publicMode = false }) {
 
                 <Paper p="sm" radius="sm" style={{
                 backgroundColor: '#080c14',
-                border: '1px solid var(--mantine-color-dark-4)',
+                border: '1px solid var(--mantine-color-default-border)',
             }}>
                   <Text fz="xs" ff="'JetBrains Mono', monospace" c="indigo.2" style={{
                 whiteSpace: 'pre-wrap',
@@ -583,8 +583,8 @@ export function CertCheckerPage({ publicMode = false }) {
         {/* =================================================================== */}
         <Tabs.Panel value="db-lookup" pt="md">
           <Card p="lg" radius="md" mb="lg" style={{
-            backgroundColor: 'var(--mantine-color-dark-6)',
-            border: '1px solid var(--mantine-color-dark-4)',
+            backgroundColor: 'var(--mantine-color-body)',
+            border: '1px solid var(--mantine-color-default-border)',
         }}>
             <Group align="flex-start" gap="md">
               <Box style={{ flex: 1 }}>
@@ -607,7 +607,7 @@ export function CertCheckerPage({ publicMode = false }) {
 
           <Collapse in={!!result}>
             {result && (<Card p="lg" radius="md" mb="lg" style={{
-                backgroundColor: 'var(--mantine-color-dark-6)',
+                backgroundColor: 'var(--mantine-color-body)',
                 border: `1px solid ${result.status === 'GOOD'
                     ? 'rgba(34,197,94,0.3)'
                     : result.status === 'REVOKED'
@@ -619,7 +619,7 @@ export function CertCheckerPage({ publicMode = false }) {
                     <StatusBadge status={result.status}/>
                     <Text fz="sm" c="dimmed">
                       Certificate is{' '}
-                      <strong style={{ color: 'var(--mantine-color-dark-0)' }}>
+                      <strong style={{ color: 'var(--mantine-color-text)' }}>
                         {result.status}
                       </strong>
                     </Text>
@@ -673,9 +673,9 @@ export function CertCheckerPage({ publicMode = false }) {
             <Box
                 style={{
                     minHeight: '100vh',
-                    backgroundColor: 'var(--mantine-color-dark-8)',
+                    backgroundColor: 'var(--mantine-color-default)',
                     backgroundImage: 'radial-gradient(circle at 50% 10%, rgba(99, 102, 241, 0.1) 0%, transparent 55%)',
-                    color: 'var(--mantine-color-dark-0)',
+                    color: 'var(--mantine-color-text)',
                     padding: '32px 16px',
                 }}
             >

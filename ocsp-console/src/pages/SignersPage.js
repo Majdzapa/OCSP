@@ -1054,9 +1054,9 @@ export const SignersPage = () => {
 
                                                         {/* Expandable EJBCA Per-Signer Keys Panel (max 1 ACTIVE key per Signer) */}
                                                         {isExpanded && (
-                                                            <Table.Tr style={{ backgroundColor: 'rgba(15, 23, 42, 0.78)' }}>
+                                                            <Table.Tr style={{ backgroundColor: 'var(--mantine-color-body)' }}>
                                                                 <Table.Td colSpan={6} p="sm">
-                                                                    <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}>
+                                                                    <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)' }}>
                                                                         <Group justify="space-between" mb="xs">
                                                                             <Group gap="xs">
                                                                                 <IconKey size={15} color="#818cf8" />
@@ -1233,7 +1233,7 @@ export const SignersPage = () => {
                                             p="md"
                                             radius="md"
                                             style={{
-                                                backgroundColor: 'rgba(15, 23, 42, 0.55)',
+                                                backgroundColor: 'var(--mantine-color-body)',
                                                 borderColor: tokenActive ? 'rgba(34, 197, 94, 0.4)' : 'rgba(249, 115, 22, 0.35)',
                                             }}
                                         >
@@ -1244,7 +1244,7 @@ export const SignersPage = () => {
                                                         <Badge size="md" color={tokenActive ? 'green' : 'orange'} variant="filled">
                                                             {tokenActive ? 'TOKEN ACTIVE' : 'TOKEN DEACTIVATED'}
                                                         </Badge>
-                                                        <Text fw={700} fz="md" c="white">{d.deviceId}</Text>
+                                                        <Text fw={700} fz="md">{d.deviceId}</Text>
                                                         <Badge size="xs" color="blue" variant="light">{d.providerCode}</Badge>
                                                         <Text size="xs" c="dimmed">
                                                             Token: <Code>{d.tokenLabel || 'n/a'}</Code>
@@ -1291,7 +1291,7 @@ export const SignersPage = () => {
 
                                                 {/* Keys Table inside this Token */}
                                                 {tokenKeys.length === 0 ? (
-                                                    <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.2)' }}>
+                                                    <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)' }}>
                                                         <Group justify="space-between">
                                                             <Text size="xs" c="dimmed">
                                                                 No signer-owned keys generated in this token yet. External HSM keys are isolated and hidden from OCSP Signers.
@@ -1353,7 +1353,7 @@ export const SignersPage = () => {
                                                                             <Table.Td>
                                                                                 {k.boundSignerId ? (
                                                                                     <Group gap={6}>
-                                                                                        <Text size="xs" fw={600} c="white">{k.boundSignerName}</Text>
+                                                                                        <Text size="xs" fw={600}>{k.boundSignerName}</Text>
                                                                                         {k.hasCertificate ? (
                                                                                             <Badge size="xs" color={k.certDaysUntilExpiry != null && k.certDaysUntilExpiry < 0 ? 'red' : 'teal'} variant="light">
                                                                                                 {k.certDaysUntilExpiry != null && k.certDaysUntilExpiry < 0 ? 'Expired' : `${k.certDaysUntilExpiry}d left`}
@@ -1682,7 +1682,7 @@ export const SignersPage = () => {
                     {certLoading ? (
                         <Group justify="center" p="md"><Loader size="sm" /></Group>
                     ) : certData ? (
-                        <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.22)' }}>
+                        <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)' }}>
                             <Group justify="space-between" mb={6}>
                                 <Group gap="xs">
                                     <Badge color={certData.expired ? 'red' : 'teal'} variant="filled">
@@ -1781,7 +1781,7 @@ export const SignersPage = () => {
                         onChange={setDeactivateScope}
                     >
                         <Stack gap="sm" mt="xs">
-                            <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'rgba(0,0,0,0.2)' }}>
+                            <Paper withBorder p="sm" radius="sm" style={{ backgroundColor: 'var(--mantine-color-default)' }}>
                                 <Radio
                                     value="THIS_NODE"
                                     label={deactivateTarget?.type === 'token'

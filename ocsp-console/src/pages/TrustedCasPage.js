@@ -99,7 +99,7 @@ export const TrustedCasPage = () => {
                     <div>
                         <Group gap="xs">
                             <IconShieldCheck size={28} color="#2dd4bf" />
-                            <Title order={2} c="white">Trusted CAs (mTLS Truststore)</Title>
+                            <Title order={2}>Trusted CAs (mTLS Truststore)</Title>
                             <Badge color="teal" variant="light">HOT-RELOAD (NO RESTART)</Badge>
                         </Group>
                         <Text c="dimmed" size="sm" mt={4}>
@@ -129,7 +129,7 @@ export const TrustedCasPage = () => {
                     </Alert>
                 )}
 
-                <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-dark-6)' }}>
+                <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'var(--mantine-color-body)' }}>
                     {loading ? (
                         <Group justify="center" p="xl"><Loader /></Group>
                     ) : cas.length === 0 ? (
@@ -155,7 +155,7 @@ export const TrustedCasPage = () => {
                                             <Table.Td>
                                                 <Group gap="xs">
                                                     <IconCertificate size={16} color="#2dd4bf" />
-                                                    <Text fw={600} size="sm" c="white">{ca.alias}</Text>
+                                                    <Text fw={600} size="sm">{ca.alias}</Text>
                                                 </Group>
                                             </Table.Td>
                                             <Table.Td><Text size="xs">{ca.subjectDn}</Text></Table.Td>
