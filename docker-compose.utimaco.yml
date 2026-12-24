@@ -2,8 +2,10 @@
 # Utimaco CryptoServer / SecurityServer PKCS#11 R3 Docker Compose Overlay
 #
 # Usage:
-#   1. Place your vendor binary at: ./utimaco/libcs_pkcs11_R3.so
-#   2. Set Device = 3001@<hsm-ip> (or 3001@host.docker.internal if port-forwarded to host) in: ./utimaco/cs_pkcs11_R3.cfg
+#   1. Place your vendor files (libcs_pkcs11_R3.so, cs_pkcs11_R3.cfg, etc.) in:
+#        ./ocsp-responder/src/main/resources/utimaco/
+#   2. Set Device = 3001@<hsm-ip> (or 3001@host.docker.internal if port-forwarded to host)
+#      in ./ocsp-responder/src/main/resources/utimaco/cs_pkcs11_R3.cfg
 #   3. Start with:
 #        docker compose -f docker-compose.yml -f docker-compose.utimaco.yml up -d
 #
@@ -18,8 +20,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
-      CS_PKCS11_R3_CFG: /opt/utimaco/etc/cs_pkcs11_R3.cfg
+      CS_PKCS11_R3_CFG: /opt/utimaco/cs_pkcs11_R3.cfg
     volumes:
-      - ./utimaco/libcs_pkcs11_R3.so:/opt/utimaco/lib/libcs_pkcs11_R3.so:ro
-      - ./utimaco/cs_pkcs11_R3.cfg:/opt/utimaco/etc/cs_pkcs11_R3.cfg:ro
+      - ./ocsp-responder/src/main/resources/utimaco:/opt/utimaco:ro
 
