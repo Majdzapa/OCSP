@@ -15,6 +15,7 @@ import { SignersPage } from './pages/SignersPage';
 import { SignerDetailPage } from './pages/SignerDetailPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { useDashboardStats } from './hooks/useDashboardStats';
 
@@ -408,19 +409,21 @@ function MainLayout() {
 
 export default function App() {
     return (
-        <AuthProvider>
-            <Routes>
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/ocsp-client" element={<CertCheckerPage publicMode />} />
-                <Route
-                    path="/*"
-                    element={
-                        <ProtectedRoute>
-                            <MainLayout />
-                        </ProtectedRoute>
-                    }
-                />
-            </Routes>
-        </AuthProvider>
+        <ErrorBoundary>
+            <AuthProvider>
+                <Routes>
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/ocsp-client" element={<CertCheckerPage publicMode />} />
+                    <Route
+                        path="/*"
+                        element={
+                            <ProtectedRoute>
+                                <MainLayout />
+                            </ProtectedRoute>
+                        }
+                    />
+                </Routes>
+            </AuthProvider>
+        </ErrorBoundary>
     );
 }

@@ -78,3 +78,4 @@ export function DetailRow({ label, value, mono = false }) {
         </Group>
     );
 }
+

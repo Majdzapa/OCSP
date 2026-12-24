@@ -25,3 +25,4 @@ export function extractApiErrorMessage(err, fallback = 'An unexpected error occu
     }
     return fallback;
 }
+

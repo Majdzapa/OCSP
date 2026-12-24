@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Card, SimpleGrid, Grid, Text, Badge, Group, Stack, Progress, Box, } from '@mantine/core';
+import { Card, SimpleGrid, Grid, Text, Badge, Group, Stack, Progress, Box, Skeleton, } from '@mantine/core';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, } from 'recharts';
 import { useDashboardStats } from '../hooks/useDashboardStats';
 import { PageHeader } from '../components/PageHeader';

@@ -24,3 +24,4 @@ test('extractApiErrorMessage falls back to Error.message and default fallback', 
     assert.equal(extractApiErrorMessage(new Error('Network down')), 'Network down');
     assert.equal(extractApiErrorMessage(null, 'Default fallback'), 'Default fallback');
 });
+
