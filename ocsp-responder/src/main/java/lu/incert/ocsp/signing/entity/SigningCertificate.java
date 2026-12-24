@@ -35,7 +35,7 @@ public class SigningCertificate {
     private String keyLabel;
 
     @Lob
-    @Column(name = "certificate_pem", nullable = false, columnDefinition = "MEDIUMTEXT")
+    @Column(name = "certificate_pem", nullable = false, columnDefinition = "TEXT")
     private String certificatePem;
 
     @Column(name = "subject_dn", nullable = false, length = 500)

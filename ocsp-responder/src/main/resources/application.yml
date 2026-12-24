@@ -44,10 +44,9 @@ spring:
     active: ${SPRING_PROFILES_ACTIVE:prod}
 
   datasource:
-    url: jdbc:mariadb://${MARIADB_HOST:localhost}:${MARIADB_PORT:3307}/${MARIADB_DB:ocsp}
+    url: ${SPRING_DATASOURCE_URL:jdbc:mariadb://${MARIADB_HOST:localhost}:${MARIADB_PORT:3307}/${MARIADB_DB:ocsp}}
     username: ${MARIADB_USER:ocsp_app}
     password: ${MARIADB_PASSWORD:}
-    driver-class-name: org.mariadb.jdbc.Driver
     hikari:
       maximum-pool-size: 15
       minimum-idle: 2
@@ -57,12 +56,9 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.MariaDBDialect
 
   flyway:
-    locations: classpath:db/migration
+    locations: classpath:db/migration/{vendor}
     baseline-on-migrate: true
     validate-on-migrate: false
     user: ${FLYWAY_USER:${spring.datasource.username}}

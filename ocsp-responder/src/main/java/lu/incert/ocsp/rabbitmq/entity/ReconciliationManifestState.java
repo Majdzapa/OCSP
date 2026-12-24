@@ -48,7 +48,7 @@ public class ReconciliationManifestState {
     @Column(name = "pending_outbox_events", nullable = false)
     private long pendingOutboxEvents;
 
-    @Column(name = "manifest_json", nullable = false, columnDefinition = "LONGTEXT")
+    @Column(name = "manifest_json", nullable = false, columnDefinition = "TEXT")
     private String manifestJson;
 
     @Column(name = "updated_at", nullable = false)

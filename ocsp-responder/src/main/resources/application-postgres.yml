@@ -1,0 +1,16 @@
+# =============================================================================
+# PostgreSQL Profile (application-postgres.yml)
+# Activate alongside dev or prod: SPRING_PROFILES_ACTIVE=prod,postgres
+# Flyway automatically resolves classpath:db/migration/{vendor} -> postgresql/
+# =============================================================================
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:ocsp}}
+    username: ${POSTGRES_USER:ocsp_app}
+    password: ${POSTGRES_PASSWORD:changeme}
+  flyway:
+    locations: classpath:db/migration/{vendor}
+    user: ${FLYWAY_USER:${spring.datasource.username}}
+    password: ${FLYWAY_PASSWORD:${spring.datasource.password}}
+

@@ -1,0 +1,44 @@
+# =============================================================================
+# PostgreSQL 16 Docker Compose Overlay
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
+# =============================================================================
+
+volumes:
+  postgres-data:
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ocsp-postgres
+    restart: unless-stopped
+    networks: [ocsp-net]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ocsp}
+      POSTGRES_USER: ${POSTGRES_USER:-ocsp_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ocsp_app} -d ${POSTGRES_DB:-ocsp}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ocsp-responder:
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev,postgres}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-ocsp}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-ocsp}
+      POSTGRES_USER: ${POSTGRES_USER:-ocsp_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      FLYWAY_USER: ${POSTGRES_USER:-ocsp_app}
+      FLYWAY_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+
