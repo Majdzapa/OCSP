@@ -17,10 +17,10 @@ WORKDIR /build
 COPY ocsp-responder/pom.xml ./pom.xml
 COPY ocsp-responder/src ./src
 
-# Embed compiled React frontend under /console/** and Antora docs under /docs/**
+# Embed compiled React frontend under /console/**
 RUN rm -rf ./src/main/resources/static/*
 COPY --from=frontend-build /app/dist/ ./src/main/resources/static/console/
-COPY build/site/ ./src/main/resources/static/docs/
+RUN mkdir -p ./src/main/resources/static/docs
 
 RUN --mount=type=cache,target=/root/.m2 mvn package -Dmaven.test.skip=true --batch-mode
 
