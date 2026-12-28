@@ -1,0 +1,156 @@
+stages:
+  - build
+  - sbom
+  - test
+  - deploy
+
+include:
+  - project: 'it/gitlab-ci'
+    file: 'java+docker.yml'
+  - project: 'it/gitlab-ci'
+    file: 'sbom.yml'
+
+variables:
+  MAVEN_IMAGE_TAG: 3.9.11-eclipse-temurin-25
+  MAVEN_CLI_OPTS: "-f ocsp-responder/pom.xml -Dmaven.wagon.http.ssl.insecure=true -Dmaven.wagon.http.ssl.allowall=true -Dmaven.wagon.http.ssl.ignore.validity.dates=true"
+  DOCKERFILE_PATH: "ocsp-responder/Dockerfile"
+  DOCKER_BUILD_CONTEXT: "."
+  ENABLE_SONAR: "1"
+  ENABLE_DEPENDENCY_CHECK: "1"
+
+# YAML anchor for branch/tag rules
+.rules_common: &rules_common
+  - if: '$CI_COMMIT_REF_NAME =~ /^test-v\..+$/'
+  - if: '$CI_COMMIT_REF_NAME =~ /^uat-v\..+$/'
+  - if: '$CI_COMMIT_REF_NAME =~ /^prod-v\..+$/'
+  - if: '$CI_COMMIT_REF_NAME =~ /^feature\/.+$/'
+  - if: '$CI_COMMIT_REF_NAME == "main"'
+
+# Shared setup: internal CA trust from template .java-base
+.project-setup:
+  before_script:
+    - !reference [.java-base, before_script]
+
+# Build React Admin Console (ocsp-console) + Java backend (ocsp-responder)
+java-build:
+  before_script:
+    - !reference [.project-setup, before_script]
+    - |
+      if command -v yarn >/dev/null 2>&1; then
+        (cd ocsp-console && yarn install --frozen-lockfile && yarn build)
+        rm -rf ocsp-responder/src/main/resources/static/console/*
+        mkdir -p ocsp-responder/src/main/resources/static/console
+        cp -r ocsp-console/dist/* ocsp-responder/src/main/resources/static/console/
+      fi
+  cache:
+    - paths:
+        - .m2/repository
+      policy: pull-push
+    - key:
+        files:
+          - ocsp-console/yarn.lock
+      paths:
+        - ocsp-console/node_modules
+      policy: pull-push
+    - key: yarn-$CI_JOB_IMAGE
+      paths:
+        - ocsp-console/.yarn
+      policy: pull-push
+  rules: *rules_common
+
+# OWASP Dependency-Check against ocsp-responder/pom.xml
+dependency-check:
+  extends: .java-base
+  before_script:
+    - !reference [.project-setup, before_script]
+  script:
+    - mvn -B -f ocsp-responder/pom.xml org.owasp:dependency-check-maven:check -DdataDirectory="$CI_PROJECT_DIR/.dependency-check-data" -Dformat=ALL -DnvdApiKey="${NVD_API_KEY}"
+  rules: *rules_common
+
+# SonarQube analysis
+java-sonarqube:
+  before_script:
+    - !reference [.project-setup, before_script]
+  script:
+    - !reference [.java-base, script]
+    - mvn $MAVEN_CLI_OPTS $MAVEN_CLI_EXTRA_OPTS verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -DskipTests=true -Dsonar.projectKey="${SONAR_PROJECT_KEY}" -Dsonar.projectName="${SONAR_PROJECT_NAME}" -Dsonar.token="${SONAR_TOKEN}" -Dsonar.dependencyCheck.jsonReportPath=ocsp-responder/target/dependency-check-report.json -Dsonar.dependencyCheck.htmlReportPath=ocsp-responder/target/dependency-check-report.html -Dsonar.dependencyCheck.xmlReportPath=ocsp-responder/target/dependency-check-report.xml
+  rules: *rules_common
+
+docker-build:
+  rules: *rules_common
+
+container_scanning:
+  rules: *rules_common
+
+sbom-generate:
+  script:
+    - mvn -B -f ocsp-responder/pom.xml org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+  rules: *rules_common
+
+sbom-container:
+  rules: *rules_common
+
+docker-deploy:
+  only:
+    variables:
+      - $CI_COMMIT_REF_NAME =~ /^test-v\..+$/
+      - $CI_COMMIT_REF_NAME =~ /^uat-v\..+$/
+      - $CI_COMMIT_REF_NAME =~ /^prod-v\..+$/
+
+# Unit, ArchUnit & Security Tests
+ocsp-unit-tests:
+  stage: test
+  image: maven:$MAVEN_IMAGE_TAG
+  before_script:
+    - !reference [.project-setup, before_script]
+  script:
+    - mvn $MAVEN_CLI_OPTS test
+  needs:
+    - java-build
+  allow_failure: false
+  rules: *rules_common
+
+# Prepare container images for OCSP + Utimaco integration/feature tests
+prepare-feature-tests:
+  stage: test
+  script:
+    - echo "Preparing OCSP feature test images"
+    - docker login -u $CI_DEPLOY_USER -p $CI_DEPLOY_PASSWORD $CI_REGISTRY
+    - docker pull registry.incertgie.local/utimaco/cryptoserver-sim-docker:V4.60.0.0-u2
+    - docker logout
+    - echo "Feature tests successfully prepared"
+  needs:
+    - docker-build
+  allow_failure: false
+  rules: *rules_common
+
+# Kubernetes deployment (requires k8s-$CI_COMMIT_BRANCH.yml when enabled)
+deploy:
+  stage: deploy
+  image:
+    name: bitnami/kubectl:latest
+    entrypoint: ['']
+  before_script:
+    - kubectl config set-cluster k8s --server=$K8S_SERVER --insecure-skip-tls-verify=true
+    - kubectl config set-context k8s --cluster=k8s
+    - kubectl config set-credentials user --token=$K8S_TOKEN
+    - kubectl config set-context k8s --user=user
+    - kubectl config use-context k8s
+  script:
+    - echo "Deploying OCSP Responder to k8s"
+    - sed -i "s/\$TAG/$CI_COMMIT_BRANCH/g" k8s-$CI_COMMIT_BRANCH.yml
+    - kubectl apply -f k8s-$CI_COMMIT_BRANCH.yml
+    - kubectl rollout restart -f k8s-$CI_COMMIT_BRANCH.yml
+    - echo "The app was successfully deployed!"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "production"
+      when: never
+    - if: $CI_COMMIT_BRANCH == "testing"
+      when: never
+    - exists:
+        - k8s-$CI_COMMIT_BRANCH.yml
+  needs:
+    - ocsp-unit-tests
+    - prepare-feature-tests
+  environment:
+    name: $CI_COMMIT_BRANCH
