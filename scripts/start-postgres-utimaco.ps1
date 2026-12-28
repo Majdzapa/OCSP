@@ -25,3 +25,4 @@ if ($Local) {
     docker compose -f docker-compose.yml -f docker-compose.postgres.yml -f docker-compose.utimaco.yml up --build -d
     docker compose ps
 }
+

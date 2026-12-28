@@ -24,3 +24,4 @@ services:
       HSM_DEFAULT_WRAPPER_PATH: ${HSM_DEFAULT_WRAPPER_PATH:-/opt/utimaco/libpkcs11wrapper.so}
     volumes:
       - ./ocsp-responder/src/main/resources/utimaco:/opt/utimaco:ro
+
