@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS signing_certificates (
 CREATE INDEX IF NOT EXISTS idx_sign_cert_active ON signing_certificates (active);
 
 CREATE TABLE IF NOT EXISTS users (
-    id               CHAR(36)     NOT NULL PRIMARY KEY,
+    id               VARCHAR(36)     NOT NULL PRIMARY KEY,
     external_id      VARCHAR(255) NULL UNIQUE,
     auth_source      VARCHAR(20)  NOT NULL,
     username         VARCHAR(100) NOT NULL UNIQUE,
@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS roles (
 );
 
 CREATE TABLE IF NOT EXISTS user_roles (
-    user_id CHAR(36) NOT NULL,
+    user_id VARCHAR(36) NOT NULL,
     role_id BIGINT   NOT NULL,
     PRIMARY KEY (user_id, role_id),
     CONSTRAINT fk_user_roles_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
@@ -140,8 +140,8 @@ CREATE TABLE IF NOT EXISTS user_roles (
 );
 
 CREATE TABLE IF NOT EXISTS identity_outbox (
-    id         CHAR(36)      NOT NULL PRIMARY KEY,
-    user_id    CHAR(36)      NOT NULL,
+    id         VARCHAR(36)      NOT NULL PRIMARY KEY,
+    user_id    VARCHAR(36)      NOT NULL,
     operation  VARCHAR(50)   NOT NULL,
     payload    TEXT          NOT NULL,
     attempts   INT           NOT NULL DEFAULT 0,
@@ -154,8 +154,8 @@ CREATE TABLE IF NOT EXISTS identity_outbox (
 CREATE INDEX IF NOT EXISTS idx_identity_outbox_processed ON identity_outbox (processed, created_at);
 
 CREATE TABLE IF NOT EXISTS user_certificates (
-    id                 CHAR(36)     NOT NULL PRIMARY KEY,
-    user_id            CHAR(36)     NOT NULL,
+    id                 VARCHAR(36)     NOT NULL PRIMARY KEY,
+    user_id            VARCHAR(36)     NOT NULL,
     serial_number_hex  VARCHAR(128) NOT NULL,
     fingerprint_sha256 VARCHAR(64)  NOT NULL UNIQUE,
     subject_dn         VARCHAR(512) NOT NULL,
@@ -172,7 +172,7 @@ CREATE INDEX IF NOT EXISTS idx_user_cert_user_id ON user_certificates (user_id);
 CREATE INDEX IF NOT EXISTS idx_user_cert_serial ON user_certificates (serial_number_hex);
 
 CREATE TABLE IF NOT EXISTS trusted_cas (
-    id                 CHAR(36)     NOT NULL PRIMARY KEY,
+    id                 VARCHAR(36)     NOT NULL PRIMARY KEY,
     alias              VARCHAR(128) NOT NULL UNIQUE,
     subject_dn         VARCHAR(512) NOT NULL,
     issuer_dn          VARCHAR(512) NOT NULL,
