@@ -77,6 +77,10 @@ java-sonarqube:
   rules: *rules_common
 
 docker-build:
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build --pull -f "$DOCKERFILE_PATH" -t "$IMAGE_TAG" "$DOCKER_BUILD_CONTEXT"
+    - docker push "$IMAGE_TAG"
   rules: *rules_common
 
 container_scanning:
