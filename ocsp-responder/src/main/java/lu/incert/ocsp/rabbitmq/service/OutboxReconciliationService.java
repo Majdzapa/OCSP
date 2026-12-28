@@ -48,6 +48,7 @@ public class OutboxReconciliationService {
     private final ReconciliationManifestStateRepository manifestStateRepository;
 
     private final AtomicReference<OutboxManifestEvent> latestManifestRef = new AtomicReference<>();
+    private final AtomicReference<Instant> lastAutoReplayAt = new AtomicReference<>();
 
     public OutboxReconciliationService(
             InboxEventRepository inboxRepository,
@@ -94,9 +95,58 @@ public class OutboxReconciliationService {
             }
             log.debug("Received KMS Outbox manifest via RabbitMQ: id={} certs={} outboxEvents={}",
                     manifest.manifestId(), manifest.totalCertificates(), manifest.totalOutboxEvents());
+            autoReplayIfDiscrepancyDetected(manifest);
         } catch (Exception e) {
             log.warn("Failed to parse OutboxManifestEvent from RabbitMQ: {}", e.getMessage());
         }
+    }
+
+    private void autoReplayIfDiscrepancyDetected(OutboxManifestEvent manifest) {
+        if (!rabbitProperties.isAutoReplayEnabled() || manifest == null) {
+            return;
+        }
+        Instant now = Instant.now();
+        java.time.Duration cooldown = rabbitProperties.getAutoReplayCooldown() != null
+                ? rabbitProperties.getAutoReplayCooldown()
+                : java.time.Duration.ofSeconds(15);
+        Instant previous = lastAutoReplayAt.get();
+        if (previous != null && now.isBefore(previous.plus(cooldown))) {
+            return;
+        }
+
+        HexFormat hex = HexFormat.of();
+        List<String> missingInInbox = findMissingInboxEventIds(manifest);
+        List<String> failedInInbox = inboxRepository.findEventIdsByProcessingStatus(
+                "FAILED", PageRequest.of(0, FAILED_INBOX_SAMPLE_LIMIT));
+        ManifestDiff diff = compareManifestCertificates(manifest, hex);
+
+        Set<String> eventIdsToReplay = new LinkedHashSet<>();
+        eventIdsToReplay.addAll(missingInInbox);
+        eventIdsToReplay.addAll(failedInInbox);
+
+        Set<String> serialsToReplay = new LinkedHashSet<>(diff.missingSerials());
+        for (Map<String, Object> m : diff.mismatches()) {
+            Object s = m.get("serialNumberHex");
+            if (s != null) {
+                serialsToReplay.add(s.toString());
+            }
+        }
+
+        if (eventIdsToReplay.isEmpty() && serialsToReplay.isEmpty()) {
+            return;
+        }
+        if (!lastAutoReplayAt.compareAndSet(previous, now)) {
+            return;
+        }
+
+        log.info("Auto-reconciliation detected discrepancy (missingEvents={}, failedEvents={}, missingSerials={}, mismatches={}); publishing REPLAY_EVENTS via RabbitMQ",
+                missingInInbox.size(), failedInInbox.size(), diff.missingSerials().size(), diff.mismatches().size());
+        publishCommand(new ReconciliationCommandMessage(
+                "REPLAY_EVENTS",
+                now,
+                List.copyOf(eventIdsToReplay),
+                List.copyOf(serialsToReplay)
+        ));
     }
 
     public OutboxManifestEvent getLatestManifest() {

@@ -19,4 +19,6 @@ public class OcspRabbitMqProperties {
     private String reconciliationManifestRoutingKey;
     private String reconciliationRequestQueue;
     private String reconciliationRequestRoutingKey;
+    private boolean autoReplayEnabled = true;
+    private java.time.Duration autoReplayCooldown = java.time.Duration.ofSeconds(15);
 }

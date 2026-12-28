@@ -65,6 +65,7 @@ class OutboxReconciliationServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void shouldReconcileOutboxManifestAgainstInboxAndTriggerRabbitMqReplay() throws Exception {
+        rabbitProperties.setAutoReplayEnabled(false);
         OutboxManifestEvent manifest = new OutboxManifestEvent(
                 "man-1",
                 Instant.now(),
@@ -171,6 +172,45 @@ class OutboxReconciliationServiceTest {
                 .isNotNull()
                 .extracting(OutboxManifestEvent::manifestId)
                 .isEqualTo("man-shared");
+    }
+
+    @Test
+    void shouldAutomaticallyTriggerRabbitMqReplayWhenManifestDetectsDiscrepancyAndRespectCooldown() throws Exception {
+        OutboxManifestEvent manifest = new OutboxManifestEvent(
+                "man-auto",
+                Instant.now(),
+                1,
+                2L,
+                2L,
+                0L,
+                List.of("evt-ok", "evt-missing"),
+                List.of(
+                        new OutboxManifestEvent.CertificateDigest("01a2", "GOOD", null, 0L, "evt-ok"),
+                        new OutboxManifestEvent.CertificateDigest("02b3", "REVOKED", "KEY_COMPROMISE", 1L, "evt-missing")
+                )
+        );
+
+        when(inboxRepository.findExistingEventIds(any())).thenReturn(List.of("evt-ok"));
+        when(inboxRepository.findEventIdsByProcessingStatus(any(), any())).thenReturn(List.of());
+        when(statusService.findBySerialNumbers(any())).thenReturn(List.of(
+                RevocationStatus.builder()
+                        .serialNumber(new BigInteger("01a2", 16).toByteArray())
+                        .status(CertificateStatus.GOOD)
+                        .sequence(0L)
+                        .build()
+        ));
+
+        String json = objectMapper.writeValueAsString(manifest);
+        service.onOutboxManifest(json);
+
+        ArgumentCaptor<Message> msgCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(rabbitTemplate, org.mockito.Mockito.times(1)).send(any(), any(), msgCaptor.capture());
+        String sentJson = new String(msgCaptor.getValue().getBody(), StandardCharsets.UTF_8);
+        assertThat(sentJson).contains("REPLAY_EVENTS").contains("evt-missing").contains("02b3");
+
+        // Second manifest within cooldown window should not spam another replay
+        service.onOutboxManifest(json);
+        verify(rabbitTemplate, org.mockito.Mockito.times(1)).send(any(), any(), any(Message.class));
     }
 }
 
