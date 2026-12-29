@@ -3,7 +3,9 @@
 
 == 1. Group 1 — OCSP Protocol & Verification (UC-01 to UC-05)
 
-image::diagrams/09-uc-ocsp-protocol-seq.svg[OCSP Protocol Sequence Diagram,width=100%]
+image::diagrams/04-rfc6960-decision-flow.svg[RFC 6960 and RFC 9654 Decision Flow,width=100%]
+
+image::diagrams/05-delegated-responder-trust.svg[Delegated Responder Trust Chain,width=100%]
 
 * **UC-01 — Query Certificate Status via OCSP POST**: `POST /ocsp` (`OcspResponderController:48`, `OcspResponderService:185-381`). Validates DER `<=10KB`, 1–10 same-CA CertIDs, critical extensions, RFC 9654 nonce (`1..128B`), runs Best-Match Signer, signs fresh `BasicOCSPResponse`.
 * **UC-02 — Query Certificate Status via OCSP GET**: `GET /ocsp/{base64-der}` (`OcspResponderController:84-159`). RFC 6960 Appendix A.1.1 Base64/Base64URL percent-decoding with traversal guard.

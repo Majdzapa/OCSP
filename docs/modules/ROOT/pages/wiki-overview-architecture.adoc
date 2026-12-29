@@ -45,5 +45,5 @@ image::diagrams/03-deployment-network-zones.svg[Deployment and Network Zones,wid
 
 == 5. End-to-End Data Flow
 
-image::diagrams/04-data-flow.svg[End-to-End Data Flow,width=100%]
+image::diagrams/10-revocation-reconciliation-flow.svg[Revocation Propagation and Immediate OCSP Read,width=100%]
 

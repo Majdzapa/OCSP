@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#2563eb"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#16a34a"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#d97706"/></marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#dc2626"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#7c3aed"/></marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#0d9488"/></marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#475569"/></marker>
+  </defs>
+  <rect width="920" height="340" rx="12" fill="#ffffff"/>
+  
+    <!-- Admin Zone -->
+    <rect x="18" y="16" width="596" height="308" rx="10" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.6" stroke-dasharray="6,4"/>
+    <text x="32" y="36" font-size="10" font-weight="800" fill="#0f766e">ADMINISTRATION — LOGIN REQUIRED (CHAINS 2 &amp; 3 · STATELESS)</text>
+
+    <g transform="translate(55.2,123.2) scale(0.95)">
+    <g>
+      <circle cx="24" cy="14" r="8" fill="#4f46e5"/>
+      <path d="M9 40c0-8.5 6.7-14 15-14s15 5.5 15 14v2H9v-2z" fill="#4f46e5"/>
+    </g></g>
+    <text x="78" y="182" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Administrator</text>
+    <g transform="translate(177.2,123.2) scale(0.95)">
+    <g>
+      <rect x="5" y="9" width="38" height="30" rx="4" fill="#0f766e"/>
+      <circle cx="11" cy="14" r="1.6" fill="#f87171"/>
+      <circle cx="16" cy="14" r="1.6" fill="#facc15"/>
+      <circle cx="21" cy="14" r="1.6" fill="#4ade80"/>
+      <rect x="9" y="19" width="9" height="16" rx="1.5" fill="#ccfbf1"/>
+      <rect x="21" y="19" width="18" height="7" rx="1.5" fill="#ffffff"/>
+      <rect x="21" y="28" width="18" height="7" rx="1.5" fill="#99f6e4"/>
+    </g></g>
+    <text x="200" y="182" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Admin Console</text>
+
+    <g transform="translate(343.2,63.2) scale(0.95)">
+    <g>
+      <polygon points="15,6 33,6 42,24 33,42 15,42 6,24" fill="#f8fafc" stroke="#475569" stroke-width="3.5"/>
+      <circle cx="19" cy="24" r="5" fill="none" stroke="#0284c7" stroke-width="3"/>
+      <line x1="24" y1="24" x2="35" y2="24" stroke="#0284c7" stroke-width="3" stroke-linecap="round"/>
+      <line x1="30" y1="24" x2="30" y2="29" stroke="#0284c7" stroke-width="2.8" stroke-linecap="round"/>
+      <line x1="34" y1="24" x2="34" y2="28" stroke="#0284c7" stroke-width="2.8" stroke-linecap="round"/>
+    </g></g>
+    <text x="366" y="122" text-anchor="middle" font-size="10" font-weight="800" fill="#0f172a">Mode KEYCLOAK</text>
+    <text x="366" y="135" text-anchor="middle" font-size="8.4" fill="#64748b">OIDC PKCE S256 · aud=ocsp-responder</text>
+
+    <g transform="translate(343.2,183.2) scale(0.95)">
+    <g>
+      <rect x="9" y="6" width="28" height="34" rx="3" fill="#ffffff" stroke="#0284c7" stroke-width="2.5"/>
+      <line x1="15" y1="14" x2="31" y2="14" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="15" y1="20" x2="29" y2="20" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="15" y1="26" x2="23" y2="26" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="31" cy="31" r="5" fill="#0284c7"/>
+      <path d="M29 35l-1 7 3-2 3 2-1-7" fill="#0284c7"/>
+    </g></g>
+    <text x="366" y="242" text-anchor="middle" font-size="10" font-weight="800" fill="#0f172a">Mode SELF_MANAGEMENT / mTLS</text>
+    <text x="366" y="255" text-anchor="middle" font-size="8.4" fill="#64748b">BCrypt + HS256 JWT (8h) · Tomcat :8443</text>
+
+    <g transform="translate(514.0,122.0) scale(1)">
+    <g>
+      <rect x="14" y="2" width="20" height="8" rx="4" fill="#0f172a"/>
+      <text x="24" y="8" text-anchor="middle" font-size="6" font-weight="800" fill="#ffffff" font-family="sans-serif">OCSP</text>
+      <rect x="8" y="12" width="32" height="9" rx="2.5" fill="#2563eb"/>
+      <circle cx="13" cy="16.5" r="1.5" fill="#93c5fd"/><rect x="18" y="15.5" width="17" height="2" rx="1" fill="#bfdbfe"/>
+      <rect x="8" y="23" width="32" height="9" rx="2.5" fill="#1d4ed8"/>
+      <circle cx="13" cy="27.5" r="1.5" fill="#93c5fd"/><rect x="18" y="26.5" width="17" height="2" rx="1" fill="#bfdbfe"/>
+      <rect x="8" y="34" width="32" height="9" rx="2.5" fill="#1e40af"/>
+      <circle cx="13" cy="38.5" r="1.5" fill="#93c5fd"/><rect x="18" y="37.5" width="17" height="2" rx="1" fill="#bfdbfe"/>
+    </g></g>
+    <text x="538" y="184" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0f172a">Admin API</text>
+    <text x="538" y="197" text-anchor="middle" font-size="8.4" fill="#475569">19 @PreAuthorize perms</text>
+
+    <line x1="108" y1="146" x2="168" y2="146" stroke="#475569" stroke-width="1.8" marker-end="url(#arr-slate)"/>
+    <line x1="232" y1="134" x2="332" y2="92" stroke="#0d9488" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+    <line x1="232" y1="158" x2="332" y2="200" stroke="#0d9488" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+    <line x1="402" y1="92" x2="504" y2="136" stroke="#475569" stroke-width="1.8" marker-end="url(#arr-slate)"/>
+    <text x="462" y="106" font-size="8.4" font-weight="700" fill="#475569">RS256 JWT</text>
+    <line x1="402" y1="200" x2="504" y2="156" stroke="#0d9488" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+    <text x="444" y="198" text-anchor="middle" font-size="8.4" font-weight="700" fill="#0f766e">HS256 / mTLS</text>
+
+    <!-- Role Pills -->
+    <rect x="44" y="280" width="166" height="28" rx="14" fill="#1e3a8a"/>
+    <text x="127" y="298" text-anchor="middle" font-size="9.5" font-weight="800" fill="#ffffff">ROLE_ADMIN (19/19)</text>
+    <rect x="228" y="280" width="180" height="28" rx="14" fill="#0f766e"/>
+    <text x="318" y="298" text-anchor="middle" font-size="9.5" font-weight="800" fill="#ffffff">AGENT / OPERATOR (12/19)</text>
+    <rect x="426" y="280" width="166" height="28" rx="14" fill="#64748b"/>
+    <text x="509" y="298" text-anchor="middle" font-size="9.5" font-weight="800" fill="#ffffff">ROLE_AUDITOR (7/19)</text>
+
+    <!-- Public Zone -->
+    <rect x="632" y="16" width="270" height="308" rx="10" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="6,4"/>
+    <text x="646" y="36" font-size="10" font-weight="800" fill="#1d4ed8">PUBLIC OCSP — NO LOGIN (CHAIN 1)</text>
+    <g transform="translate(683.2,91.2) scale(0.95)">
+    <g>
+      <rect x="7" y="9" width="34" height="23" rx="3" fill="#1e293b"/>
+      <rect x="10" y="12" width="28" height="17" rx="1.5" fill="#3b82f6"/>
+      <rect x="20.5" y="18.5" width="7" height="6" rx="1" fill="#f8fafc"/>
+      <path d="M22 18.5v-1.8a2 2 0 0 1 4 0v1.8" fill="none" stroke="#f8fafc" stroke-width="1.6"/>
+      <path d="M3 34h42l-3 4H6z" fill="#475569"/>
+    </g></g>
+    <text x="706" y="150" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Relying Party</text>
+    <g transform="translate(811.2,91.2) scale(0.95)">
+    <g>
+      <rect x="14" y="2" width="20" height="8" rx="4" fill="#0f172a"/>
+      <text x="24" y="8" text-anchor="middle" font-size="6" font-weight="800" fill="#ffffff" font-family="sans-serif">OCSP</text>
+      <rect x="8" y="12" width="32" height="9" rx="2.5" fill="#2563eb"/>
+      <circle cx="13" cy="16.5" r="1.5" fill="#93c5fd"/><rect x="18" y="15.5" width="17" height="2" rx="1" fill="#bfdbfe"/>
+      <rect x="8" y="23" width="32" height="9" rx="2.5" fill="#1d4ed8"/>
+      <circle cx="13" cy="27.5" r="1.5" fill="#93c5fd"/><rect x="18" y="26.5" width="17" height="2" rx="1" fill="#bfdbfe"/>
+      <rect x="8" y="34" width="32" height="9" rx="2.5" fill="#1e40af"/>
+      <circle cx="13" cy="38.5" r="1.5" fill="#93c5fd"/><rect x="18" y="37.5" width="17" height="2" rx="1" fill="#bfdbfe"/>
+    </g></g>
+    <text x="834" y="150" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">/ocsp (:8080)</text>
+    <line x1="740" y1="114" x2="800" y2="114" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-blue)"/>
+    <text x="767" y="196" text-anchor="middle" font-size="9.2" font-weight="600" fill="#1e3a8a">RFC 6960 clients are anonymous;</text>
+    <text x="767" y="211" text-anchor="middle" font-size="9.2" font-weight="600" fill="#1e3a8a">trust comes from the HSM signature</text>
+    <text x="767" y="226" text-anchor="middle" font-size="9.2" font-weight="600" fill="#1e3a8a">on the response, not from a login.</text>
+    <rect x="652" y="254" width="230" height="48" rx="7" fill="#ffffff" stroke="#93c5fd"/>
+    <text x="767" y="274" text-anchor="middle" font-size="8.8" font-weight="700" fill="#1d4ed8">Protections: PortIsolationFilter (:8080)</text>
+    <text x="767" y="289" text-anchor="middle" font-size="8.4" fill="#475569">10KB max · 10 CertIDs · 128B nonce · SSRF guard</text>
+  
+</svg>

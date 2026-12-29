@@ -8,7 +8,7 @@ Flyway resolves `classpath:db/migration/{vendor}` (`application.yml:59-64`) to:
 * **MariaDB 10.11**: `ocsp-responder/src/main/resources/db/migration/mariadb/V1__baseline_schema.sql` + `V2__seed_data.sql`
 * **PostgreSQL 16**: `ocsp-responder/src/main/resources/db/migration/postgresql/V1__baseline_schema.sql` + `V2__seed_data.sql`
 
-image::diagrams/08-database-er-diagram.svg[Complete 17-Table Entity-Relationship Diagram,width=100%]
+image::diagrams/12-database-er-architecture.svg[Complete 17-Table Database Architecture,width=100%]
 
 == 2. Complete Table Inventory (17 Tables)
 

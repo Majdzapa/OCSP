@@ -10,7 +10,11 @@
 
 == 2. Pattern 2 Zero-PIN Device & EJBCA Signer Rollover Lifecycles
 
-image::diagrams/06-hsm-signer-lifecycle-state.svg[HSM Device and Signer Lifecycle State Diagrams,width=100%]
+image::diagrams/06-signer-model-topology.svg[4-Column EJBCA Signer Model,width=100%]
+
+image::diagrams/07-signer-device-lifecycle.svg[HSM Device and Signer Lifecycle State Diagrams,width=100%]
+
+image::diagrams/08-zero-downtime-rollover.svg[Zero-Downtime Key Rollover and Scoped Deactivation,width=100%]
 
 == 3. Best-Match Signer Selection Algorithm
 
@@ -32,7 +36,7 @@ Implemented across `MultiProviderOcspSigner.selectSigner` (`MultiProviderOcspSig
 
 === 3.2 Decision Flowchart
 
-image::diagrams/07-best-match-signer-flowchart.svg[Best-Match Signer Decision Flowchart,width=100%]
+image::diagrams/09-best-match-signer-flowchart.svg[Best-Match Signer Decision Flowchart,width=100%]
 
 === 3.3 Worked Examples
 

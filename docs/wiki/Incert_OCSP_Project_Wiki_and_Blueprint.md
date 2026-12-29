@@ -19,11 +19,7 @@
 | **Port Isolation** | L4 boundary enforced by `PortIsolationFilter` separating public `/ocsp` (`8080`) from Admin API, Console, and Actuator (`9090` in `prod`, `8089` in compose). |
 | **Zero-REST Reconciliation** | Event-driven Outbox↔Inbox parity verification (`OutboxReconciliationService`) operating exclusively over RabbitMQ manifests and `REPLAY_EVENTS` commands without calling KMS REST APIs. |
 
-## 1.2 Consistent Diagram Symbol Legend
-
-Every architecture, deployment, data-flow, and sequence diagram in this blueprint uses the following standardized color-coded symbols and prefixes:
-
-:::diagram 00-legend | Figure 1.1 — Standardized Diagram Symbol Legend (9 Entity Classes)
+> **Visual Symbol Legend**: All diagrams throughout this blueprint use the 12 standardized custom vector icons shown on **Page 2 (Contents & Symbol Legend)** — Relying Party, OCSP Responder, Multi-HSM, RabbitMQ, KMS / CA, MariaDB / PostgreSQL, Keycloak, OCSP Signer, Key pair in HSM, X.509 Certificate, Admin Console, and Load Balancer.
 
 ---
 
@@ -93,7 +89,7 @@ Cross-domain coordination uses Spring `ApplicationEvent`s (`SigningConfiguration
 
 ## 3.4 End-to-End Data Flow
 
-:::diagram 04-data-flow | Figure 3.3 — Revocation Ingestion, Reconciliation & Real-Time OCSP Signing Data Flow
+:::diagram 10-revocation-reconciliation-flow | Figure 3.3 — Revocation Propagation, Idempotent Inbox, Auto-Replay Reconciliation & Immediate OCSP Read
 
 ---
 
@@ -168,7 +164,7 @@ All chains enforce `SessionCreationPolicy.STATELESS`, disable CSRF and HTTP Basi
 4. **Service-to-Service Authentication**:
    - KMS ↔ OCSP uses RabbitMQ credentials + **AMQPS mTLS** (`5671`, `client-keystore.p12` / `client-truststore.p12`, `verify_peer`, `fail_if_no_peer_cert=true`). No HTTP service-to-service API exists.
 
-:::diagram 05-auth-flows-sequence | Figure 5.1 — Authentication Flows (Keycloak OIDC PKCE, SELF_MANAGEMENT HS256 & mTLS)
+:::diagram 11-auth-rbac-security | Figure 5.1 — Authentication Modes (Keycloak PKCE S256, SELF_MANAGEMENT HS256, mTLS) & RBAC Zones
 
 ---
 
@@ -192,7 +188,11 @@ All HSM operations run through `Pkcs11Engine` (`signing/pkcs11/Pkcs11Engine.java
 - **Zero-Downtime Key Rollover**: On an `ACTIVE` signer, `POST /signers/{id}/csr` stages a fresh `OcspKeyEntity` (`CSR_PENDING`) without disrupting signing; `POST /signers/{id}/keys/{keyId}/cert` imports the CA-signed cert (`READY`, validating expiry, RFC 6960 §2.6 EKU/CA, SPKI match, and logging a warning if `id-pkix-ocsp-nocheck` is absent); `PUT /signers/{id}/keys/{keyId}/activate` (`ROLE_ADMIN`) atomically activates the new key, supersedes the prior key on the same `(signer, token)`, updates `MultiProviderOcspSigner` via `AFTER_COMMIT` event, and broadcasts `SIGNER_SYNC` via RabbitMQ fanout.
 - **Expiry Monitoring & Renewal**: `SigningCertificateValidityService` runs on `ApplicationReadyEvent` and daily at `00:00` (`ocsp.jobs.signing-cert-validity.cron`), flagging certificates `EXPIRED` or `EXPIRING_SOON` (`<= 3` days) with `[SIGNING-CERT-ALERT]` logs and supporting renewal CSR generation (`POST /signing-certificates/{id}/renew-request`).
 
-:::diagram 06-hsm-signer-lifecycle-state | Figure 6.1 — Crypto Device (Pattern 2) & OCSP Signer / Key Lifecycle State Diagrams
+:::diagram 06-signer-model-topology | Figure 6.1 — The 4-Column EJBCA Signer Model: Signer → Crypto Tokens → HSM Keys → Certificates
+
+:::diagram 07-signer-device-lifecycle | Figure 6.2 — OCSP Signer Lifecycle & Pattern 2 Zero-PIN Crypto Device State Machines
+
+:::diagram 08-zero-downtime-rollover | Figure 6.3 — Zero-Downtime Key Rollover Timeline & Scoped Deactivation (THIS_NODE vs ALL_NODES)
 
 ---
 
@@ -235,7 +235,7 @@ The Best-Match Signer algorithm spans two collaborating classes:
 :::landscape
 ## 7.2 Best-Match Signer Decision Flowchart
 
-:::diagram 07-best-match-signer-flowchart | Figure 7.1 — Exact Best-Match Signer Decision Flowchart (`MultiProviderOcspSigner` + `CaSignerMatcher`)
+:::diagram 09-best-match-signer-flowchart | Figure 7.1 — Exact Best-Match Signer Algorithm (MultiProviderOcspSigner Two-Pass + CaSignerMatcher Scoring)
 :::endlandscape
 
 ## 7.3 Five Worked Examples
@@ -263,7 +263,7 @@ Hibernate runs with `ddl-auto: validate` and `open-in-view: false` (`application
 :::landscape
 ## 8.2 Entity-Relationship Diagram (All 17 Tables)
 
-:::diagram 08-database-er-diagram | Figure 8.1 — Complete 17-Table Database Entity-Relationship Diagram (MariaDB 10.11 & PostgreSQL 16)
+:::diagram 12-database-er-architecture | Figure 8.1 — Complete 17-Table Dual-Vendor Database Architecture (Grouped by Domain)
 :::endlandscape
 
 ## 8.3 Table-by-Table Reference (17 Tables)
@@ -420,7 +420,9 @@ Every use case discovered in Phase 1 is documented below with actor, preconditio
 
 ## 10.1 Group 1 — OCSP Protocol & Verification (UC-01 to UC-05)
 
-:::diagram 09-uc-ocsp-protocol-seq | Figure 10.1 — Sequence Diagram: OCSP Protocol Signing & Readiness (UC-01 to UC-03)
+:::diagram 04-rfc6960-decision-flow | Figure 10.1 — RFC 6960 & RFC 9654 Request Processing Decision Flow & Error Status Codes (UC-01 to UC-05)
+
+:::diagram 05-delegated-responder-trust | Figure 10.2 — Authorised (Delegated) Responder Trust Chain — RFC 6960 §2.6 & §4.2.2.2
 
 | ID & Name | Actor & Preconditions | Main Flow | Alternative & Error Flows | Source Files |
 |---|---|---|---|---|

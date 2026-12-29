@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#2563eb"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#16a34a"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#d97706"/></marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#dc2626"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#7c3aed"/></marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#0d9488"/></marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#475569"/></marker>
+  </defs>
+  <rect width="920" height="340" rx="12" fill="#ffffff"/>
+  
+    <text x="115" y="26" text-anchor="middle" font-size="9.5" font-weight="800" fill="#64748b" letter-spacing="0.8">1 · SIGNER</text>
+    <text x="345" y="26" text-anchor="middle" font-size="9.5" font-weight="800" fill="#64748b" letter-spacing="0.8">2 · CRYPTO TOKENS</text>
+    <text x="585" y="26" text-anchor="middle" font-size="9.5" font-weight="800" fill="#64748b" letter-spacing="0.8">3 · HSM KEYS (ocsp_keys)</text>
+    <text x="805" y="26" text-anchor="middle" font-size="9.5" font-weight="800" fill="#64748b" letter-spacing="0.8">4 · CERTIFICATES</text>
+
+    <!-- Col 1 -->
+    <g transform="translate(87.4,132.4) scale(1.15)">
+    <g>
+      <circle cx="24" cy="20" r="13" fill="#1e3a8a"/>
+      <path d="M18 30l-3 13 9-4 9 4-3-13" fill="#1d4ed8"/>
+      <path d="M18 20l4 4 8-8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g></g>
+    <text x="115" y="200" text-anchor="middle" font-size="11.5" font-weight="800" fill="#0f172a">OCSP Signer</text>
+    <text x="115" y="214" text-anchor="middle" font-size="8.8" fill="#475569">RSA/EC · key size</text>
+    <text x="115" y="226" text-anchor="middle" font-size="8.8" fill="#475569">prehashInJvm flag</text>
+
+    <!-- Col 2 -->
+    <g transform="translate(319.8,72.8) scale(1.05)">
+    <g>
+      <rect x="7" y="7" width="34" height="34" rx="5" fill="#1c1917"/>
+      <g stroke="#f59e0b" stroke-width="2" stroke-linecap="round">
+        <line x1="15" y1="3" x2="15" y2="7"/><line x1="21" y1="3" x2="21" y2="7"/><line x1="27" y1="3" x2="27" y2="7"/><line x1="33" y1="3" x2="33" y2="7"/>
+        <line x1="15" y1="41" x2="15" y2="45"/><line x1="21" y1="41" x2="21" y2="45"/><line x1="27" y1="41" x2="27" y2="45"/><line x1="33" y1="41" x2="33" y2="45"/>
+        <line x1="3" y1="15" x2="7" y2="15"/><line x1="3" y1="21" x2="7" y2="21"/><line x1="3" y1="27" x2="7" y2="27"/><line x1="3" y1="33" x2="7" y2="33"/>
+        <line x1="41" y1="15" x2="45" y2="15"/><line x1="41" y1="21" x2="45" y2="21"/><line x1="41" y1="27" x2="45" y2="27"/><line x1="41" y1="33" x2="45" y2="33"/>
+      </g>
+      <rect x="16" y="21" width="16" height="12" rx="2" fill="#f59e0b"/>
+      <path d="M19 21v-3a5 5 0 0 1 10 0v3" fill="none" stroke="#f59e0b" stroke-width="2.5"/>
+      <circle cx="24" cy="27" r="1.8" fill="#1c1917"/>
+      <circle cx="37" cy="37" r="2.2" fill="#22c55e"/>
+    </g></g>
+    <text x="345" y="136" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0f172a">Token A · PRIMARY</text>
+    <text x="345" y="149" text-anchor="middle" font-size="8.8" fill="#15803d">ACTIVE (unlocked)</text>
+
+    <g transform="translate(319.8,198.8) scale(1.05)">
+    <g>
+      <rect x="7" y="7" width="34" height="34" rx="5" fill="#1c1917"/>
+      <g stroke="#f59e0b" stroke-width="2" stroke-linecap="round">
+        <line x1="15" y1="3" x2="15" y2="7"/><line x1="21" y1="3" x2="21" y2="7"/><line x1="27" y1="3" x2="27" y2="7"/><line x1="33" y1="3" x2="33" y2="7"/>
+        <line x1="15" y1="41" x2="15" y2="45"/><line x1="21" y1="41" x2="21" y2="45"/><line x1="27" y1="41" x2="27" y2="45"/><line x1="33" y1="41" x2="33" y2="45"/>
+        <line x1="3" y1="15" x2="7" y2="15"/><line x1="3" y1="21" x2="7" y2="21"/><line x1="3" y1="27" x2="7" y2="27"/><line x1="3" y1="33" x2="7" y2="33"/>
+        <line x1="41" y1="15" x2="45" y2="15"/><line x1="41" y1="21" x2="45" y2="21"/><line x1="41" y1="27" x2="45" y2="27"/><line x1="41" y1="33" x2="45" y2="33"/>
+      </g>
+      <rect x="16" y="21" width="16" height="12" rx="2" fill="#f59e0b"/>
+      <path d="M19 21v-3a5 5 0 0 1 10 0v3" fill="none" stroke="#f59e0b" stroke-width="2.5"/>
+      <circle cx="24" cy="27" r="1.8" fill="#1c1917"/>
+      <circle cx="37" cy="37" r="2.2" fill="#22c55e"/>
+    </g></g>
+    <text x="345" y="262" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0f172a">Token B · FAILOVER</text>
+    <text x="345" y="275" text-anchor="middle" font-size="8.8" fill="#15803d">ACTIVE (unlocked)</text>
+
+    <!-- Col 3 -->
+    <g transform="translate(562.2,45.2) scale(0.95)">
+    <g>
+      <circle cx="15" cy="24" r="8" fill="none" stroke="#16a34a" stroke-width="3.5"/>
+      <line x1="23" y1="24" x2="42" y2="24" stroke="#16a34a" stroke-width="3.5" stroke-linecap="round"/>
+      <line x1="34" y1="24" x2="34" y2="31" stroke="#16a34a" stroke-width="3.2" stroke-linecap="round"/>
+      <line x1="40" y1="24" x2="40" y2="29" stroke="#16a34a" stroke-width="3.2" stroke-linecap="round"/>
+    </g></g>
+    <text x="585" y="102" text-anchor="middle" font-size="10.5" font-weight="800" fill="#15803d">Key #1 · ACTIVE</text>
+    <text x="585" y="114" text-anchor="middle" font-size="8.5" fill="#475569">signing live /ocsp now</text>
+
+    <g transform="translate(562.2,129.2) scale(0.95)">
+    <g>
+      <circle cx="15" cy="24" r="8" fill="none" stroke="#0f766e" stroke-width="3.5"/>
+      <line x1="23" y1="24" x2="42" y2="24" stroke="#0f766e" stroke-width="3.5" stroke-linecap="round"/>
+      <line x1="34" y1="24" x2="34" y2="31" stroke="#0f766e" stroke-width="3.2" stroke-linecap="round"/>
+      <line x1="40" y1="24" x2="40" y2="29" stroke="#0f766e" stroke-width="3.2" stroke-linecap="round"/>
+    </g></g>
+    <text x="585" y="186" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0f766e">Key #2 · READY</text>
+    <text x="585" y="198" text-anchor="middle" font-size="8.5" fill="#475569">next key (staged rollover)</text>
+
+    <g transform="translate(562.2,209.2) scale(0.95)">
+    <g>
+      <circle cx="15" cy="24" r="8" fill="none" stroke="#0284c7" stroke-width="3.5"/>
+      <line x1="23" y1="24" x2="42" y2="24" stroke="#0284c7" stroke-width="3.5" stroke-linecap="round"/>
+      <line x1="34" y1="24" x2="34" y2="31" stroke="#0284c7" stroke-width="3.2" stroke-linecap="round"/>
+      <line x1="40" y1="24" x2="40" y2="29" stroke="#0284c7" stroke-width="3.2" stroke-linecap="round"/>
+    </g></g>
+    <text x="585" y="266" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0369a1">Key #3 · CSR PENDING</text>
+    <text x="585" y="278" text-anchor="middle" font-size="8.5" fill="#475569">awaiting CA-signed cert</text>
+
+    <!-- Col 4 -->
+    <g transform="translate(782.2,45.2) scale(0.95)">
+    <g>
+      <rect x="9" y="6" width="28" height="34" rx="3" fill="#ffffff" stroke="#16a34a" stroke-width="2.5"/>
+      <line x1="15" y1="14" x2="31" y2="14" stroke="#16a34a" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="15" y1="20" x2="29" y2="20" stroke="#16a34a" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="31" cy="31" r="5" fill="#16a34a"/>
+      <path d="M29 35l-1 7 3-2 3 2-1-7" fill="#16a34a"/>
+    </g></g>
+    <text x="805" y="102" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Certificate</text>
+    <text x="805" y="114" text-anchor="middle" font-size="8.4" fill="#15803d">valid · id-kp-OCSPSigning</text>
+
+    <g transform="translate(782.2,129.2) scale(0.95)">
+    <g>
+      <rect x="9" y="6" width="28" height="34" rx="3" fill="#ffffff" stroke="#0284c7" stroke-width="2.5"/>
+      <line x1="15" y1="14" x2="31" y2="14" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="15" y1="20" x2="29" y2="20" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="15" y1="26" x2="23" y2="26" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="31" cy="31" r="5" fill="#0284c7"/>
+      <path d="M29 35l-1 7 3-2 3 2-1-7" fill="#0284c7"/>
+    </g></g>
+    <text x="805" y="186" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Certificate</text>
+    <text x="805" y="198" text-anchor="middle" font-size="8.4" fill="#0f766e">SPKI verified (0 HSM calls)</text>
+
+    <g transform="translate(782.2,209.2) scale(0.95)">
+    <g>
+      <rect x="9" y="6" width="28" height="34" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="2.5"/>
+      <line x1="15" y1="14" x2="31" y2="14" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="15" y1="20" x2="27" y2="20" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="15" y1="26" x2="23" y2="26" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
+    </g></g>
+    <text x="805" y="266" text-anchor="middle" font-size="10" font-weight="700" fill="#475569">PKCS#10 CSR only</text>
+    <text x="805" y="278" text-anchor="middle" font-size="8.4" fill="#64748b">submitted to KMS / CA</text>
+
+    <!-- Arrows -->
+    <line x1="150" y1="148" x2="310" y2="102" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)"/>
+    <line x1="150" y1="170" x2="310" y2="218" stroke="#16a34a" stroke-width="2" marker-end="url(#arr-green)"/>
+
+    <line x1="382" y1="92" x2="548" y2="70" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)"/>
+    <line x1="382" y1="108" x2="548" y2="148" stroke="#0d9488" stroke-width="2" marker-end="url(#arr-teal)"/>
+    <line x1="382" y1="224" x2="548" y2="230" stroke="#64748b" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#arr-slate)"/>
+
+    <line x1="624" y1="68" x2="770" y2="68" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)"/>
+    <line x1="624" y1="152" x2="770" y2="152" stroke="#0d9488" stroke-width="2" marker-end="url(#arr-teal)"/>
+    <line x1="624" y1="232" x2="770" y2="232" stroke="#64748b" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#arr-slate)"/>
+
+    <rect x="44" y="298" width="832" height="28" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="460" y="316" text-anchor="middle" font-size="9.4" font-weight="600" fill="#334155">Solid green = active signing path · teal = staged ready rollover · dashed = pending/locked · max 1 ACTIVE key per signer per HSM token</text>
+  
+</svg>

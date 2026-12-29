@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 430" width="980" height="430" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#2563eb"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#16a34a"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#d97706"/></marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#dc2626"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#7c3aed"/></marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#0d9488"/></marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#475569"/></marker>
+  </defs>
+  <rect width="980" height="430" rx="12" fill="#ffffff"/>
+  
+    <!-- Left Column: Two-Pass Orchestration -->
+    <rect x="16" y="16" width="466" height="398" rx="10" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.6"/>
+    <text x="30" y="36" font-size="10.5" font-weight="800" fill="#1d4ed8">1 · MultiProviderOcspSigner.selectSigner (Two-Pass)</text>
+
+    <rect x="34" y="50" width="430" height="34" rx="6" fill="#0f172a"/>
+    <text x="249" y="71" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">Input: primaryCertId + registeredSigners (ordered activatedAt DESC)</text>
+
+    <rect x="34" y="98" width="210" height="40" rx="6" fill="#ffffff" stroke="#2563eb"/>
+    <text x="139" y="116" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e3a8a">registeredSigners empty?</text>
+    <text x="139" y="130" text-anchor="middle" font-size="8.4" fill="#64748b">No active signing certs in DB</text>
+    <line x1="244" y1="118" x2="278" y2="118" stroke="#dc2626" stroke-width="1.8" marker-end="url(#arr-red)"/>
+    <rect x="280" y="98" width="184" height="40" rx="6" fill="#fefce8" stroke="#eab308"/>
+    <text x="372" y="116" text-anchor="middle" font-size="9.5" font-weight="800" fill="#854d0e">TRY_LATER (3)</text>
+    <text x="372" y="130" text-anchor="middle" font-size="8.2" fill="#a16207">SignerNotConfiguredException</text>
+
+    <rect x="34" y="152" width="430" height="44" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6"/>
+    <text x="249" y="170" text-anchor="middle" font-size="10" font-weight="800" fill="#166534">PASS 1 (Unlocked Only): filter isAnyProviderUnlocked == true</text>
+    <text x="249" y="185" text-anchor="middle" font-size="8.8" fill="#15803d">Run CaSignerMatcher.selectBest(unlocked, certId) → if hit, go to Failover</text>
+
+    <rect x="34" y="210" width="246" height="48" rx="6" fill="#fff7ed" stroke="#f97316" stroke-width="1.5"/>
+    <text x="157" y="229" text-anchor="middle" font-size="9.8" font-weight="800" fill="#9a3412">PASS 2 (Locked Fallback)</text>
+    <text x="157" y="244" text-anchor="middle" font-size="8.5" fill="#c2410c">selectBest(ALL signers incl. locked)</text>
+    <line x1="280" y1="234" x2="306" y2="234" stroke="#dc2626" stroke-width="1.8" marker-end="url(#arr-red)"/>
+    <rect x="308" y="210" width="156" height="48" rx="6" fill="#fef2f2" stroke="#ef4444"/>
+    <text x="386" y="229" text-anchor="middle" font-size="9.6" font-weight="800" fill="#991b1b">UNAUTHORIZED (6)</text>
+    <text x="386" y="244" text-anchor="middle" font-size="8.2" fill="#b91c1c">if Pass 2 also empty</text>
+
+    <rect x="34" y="272" width="430" height="46" rx="6" fill="#ffffff" stroke="#0d9488" stroke-width="1.5"/>
+    <text x="249" y="291" text-anchor="middle" font-size="9.8" font-weight="800" fill="#0f766e">HA Failover + SHA-1 Bridge</text>
+    <text x="249" y="306" text-anchor="middle" font-size="8.6" fill="#475569">resolveFailoverProvider(providerIds) · computeSha1IssuerHashes(matched)</text>
+
+    <rect x="34" y="332" width="212" height="66" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/>
+    <text x="140" y="355" text-anchor="middle" font-size="10" font-weight="800" fill="#166534">Provider ACTIVE ✔</text>
+    <text x="140" y="370" text-anchor="middle" font-size="8.6" fill="#15803d">Return SelectedSigner</text>
+    <text x="140" y="384" text-anchor="middle" font-size="8.2" fill="#15803d">(ContentSigner + chain + SHA-1)</text>
+
+    <rect x="260" y="332" width="204" height="66" rx="6" fill="#fefce8" stroke="#eab308" stroke-width="1.5"/>
+    <text x="362" y="355" text-anchor="middle" font-size="10" font-weight="800" fill="#854d0e">Provider LOCKED ✕</text>
+    <text x="362" y="370" text-anchor="middle" font-size="8.6" fill="#a16207">Throw DeviceLockedException</text>
+    <text x="362" y="384" text-anchor="middle" font-size="8.5" font-weight="700" fill="#a16207">→ TRY_LATER (3)</text>
+
+    <!-- Right Column: CaSignerMatcher Scoring -->
+    <rect x="500" y="16" width="464" height="398" rx="10" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.6"/>
+    <text x="514" y="36" font-size="10.5" font-weight="800" fill="#0f766e">2 · CaSignerMatcher.selectBest Candidate Scoring</text>
+
+    <rect x="518" y="50" width="428" height="44" rx="6" fill="#ffffff" stroke="#0d9488"/>
+    <text x="530" y="68" font-size="9.6" font-weight="800" fill="#0f766e">Pre-Checks (Exclude if failed)</text>
+    <text x="530" y="83" font-size="8.6" fill="#334155">1) Hash OID in {SHA-1, SHA-256, SHA-384, SHA-512}   2) notBefore &lt;= now &lt;= notAfter</text>
+
+    <rect x="518" y="106" width="428" height="60" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6"/>
+    <text x="530" y="123" font-size="9.8" font-weight="800" fill="#166534">Case 1 · Direct Issuing CA (RFC 6960 §4.2.2.2)</text>
+    <text x="530" y="138" font-size="8.6" fill="#15803d">digest(subjectPublicKeyBits) == reqIssuerKeyHash</text>
+    <text x="530" y="152" font-size="8.6" fill="#15803d">AND digest(subjectEncoded) == reqIssuerNameHash</text>
+    <rect x="844" y="116" width="90" height="40" rx="5" fill="#16a34a"/>
+    <text x="889" y="131" text-anchor="middle" font-size="9.5" font-weight="800" fill="#ffffff">Base: 4</text>
+    <text x="889" y="145" text-anchor="middle" font-size="8.3" fill="#dcfce7">+1 pref = 5</text>
+
+    <rect x="518" y="176" width="428" height="62" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="530" y="194" font-size="10" font-weight="800" fill="#0369a1">Case 2a · Delegated Signer (SHA-1 + AKI)</text>
+    <text x="530" y="209" font-size="8.6" fill="#075985">hasOcspSigningEku == true AND SHA-1 AND AKI != null:</text>
+    <text x="530" y="223" font-size="8.6" fill="#075985">rejects if AKI != reqKeyHash; matches if digest(issuer) == reqNameHash</text>
+    <rect x="844" y="186" width="90" height="40" rx="5" fill="#0284c7"/>
+    <text x="889" y="203" text-anchor="middle" font-size="9.5" font-weight="800" fill="#ffffff">Base: 3</text>
+    <text x="889" y="217" text-anchor="middle" font-size="8.3" fill="#e0f2fe">+1 pref = 4</text>
+
+    <rect x="518" y="250" width="428" height="58" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5"/>
+    <text x="530" y="268" font-size="10" font-weight="800" fill="#334155">Case 2b · Delegated Signer (No AKI or SHA-256/384/512)</text>
+    <text x="530" y="283" font-size="8.6" fill="#475569">hasOcspSigningEku == true AND (AKI == null OR non-SHA-1):</text>
+    <text x="530" y="297" font-size="8.6" fill="#475569">matches if digest(issuerEncoded) == reqIssuerNameHash</text>
+    <rect x="844" y="258" width="90" height="40" rx="5" fill="#475569"/>
+    <text x="889" y="275" text-anchor="middle" font-size="9.5" font-weight="800" fill="#ffffff">Base: 1</text>
+    <text x="889" y="289" text-anchor="middle" font-size="8.3" fill="#f1f5f9">+1 pref = 2</text>
+
+    <rect x="518" y="322" width="428" height="76" rx="6" fill="#fff7ed" stroke="#f97316" stroke-width="1.4"/>
+    <text x="530" y="341" font-size="10" font-weight="800" fill="#9a3412">Preferred Bonus &amp; Tie-Break Rule (CaSignerMatcher.java:140-146)</text>
+    <text x="530" y="357" font-size="8.7" fill="#7c2d12">• preferred (+1): true when c.providerId == signer.tokens[0].deviceId (primary token)</text>
+    <text x="530" y="372" font-size="8.7" fill="#7c2d12">• Strict comparison: if (score &gt; bestScore) → first-seen (activatedAt DESC) wins ties</text>
+    <text x="530" y="387" font-size="8.5" fill="#b45309">• Note: preferred Delegated+AKI (4) ties non-preferred Direct CA (4) → recency decides</text>
+
+    <!-- Connector between Pass 1 and Matcher -->
+    <line x1="464" y1="174" x2="498" y2="174" stroke="#0d9488" stroke-width="2.2" stroke-dasharray="4,3" marker-end="url(#arr-teal)"/>
+  
+</svg>

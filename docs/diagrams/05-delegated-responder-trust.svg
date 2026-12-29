@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 310" width="920" height="310" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#2563eb"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#16a34a"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#d97706"/></marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#dc2626"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#7c3aed"/></marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#0d9488"/></marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#475569"/></marker>
+  </defs>
+  <rect width="920" height="310" rx="12" fill="#ffffff"/>
+  
+    <g transform="translate(73.6,121.6) scale(1.1)">
+    <g>
+      <path d="M24 4L8 10v13c0 10.5 6.8 18.2 16 21 9.2-2.8 16-10.5 16-21V10L24 4z" fill="#dc2626"/>
+      <rect x="16" y="14" width="16" height="13" rx="1.5" fill="#ffffff"/>
+      <line x1="19" y1="18" x2="29" y2="18" stroke="#dc2626" stroke-width="1.8"/>
+      <line x1="19" y1="22" x2="26" y2="22" stroke="#dc2626" stroke-width="1.8"/>
+      <circle cx="28" cy="30" r="3.5" fill="#facc15"/>
+      <path d="M26.5 33l-1 5 2.5-1.5 2.5 1.5-1-5" fill="#facc15"/>
+    </g></g>
+    <text x="100" y="186" text-anchor="middle" font-size="11.5" font-weight="800" fill="#0f172a">Issuing CA "X"</text>
+    <text x="100" y="200" text-anchor="middle" font-size="9" fill="#64748b">KMS / Root or Sub-CA</text>
+
+    <g transform="translate(306.0,44.0) scale(1)">
+    <g>
+      <rect x="9" y="6" width="28" height="34" rx="3" fill="#ffffff" stroke="#16a34a" stroke-width="2.5"/>
+      <line x1="15" y1="14" x2="31" y2="14" stroke="#16a34a" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="15" y1="20" x2="29" y2="20" stroke="#16a34a" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="31" cy="31" r="5" fill="#16a34a"/>
+      <path d="M29 35l-1 7 3-2 3 2-1-7" fill="#16a34a"/>
+    </g></g>
+    <text x="330" y="106" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">Delegated Signer Cert</text>
+    <text x="330" y="119" text-anchor="middle" font-size="8.8" fill="#15803d">EKU id-kp-OCSPSigning + ocsp-nocheck</text>
+    <text x="330" y="131" text-anchor="middle" font-size="8.6" fill="#64748b">Issued by CA X · AKI = hash(CA X key)</text>
+
+    <g transform="translate(306.0,188.0) scale(1)">
+    <g>
+      <rect x="9" y="6" width="28" height="34" rx="3" fill="#ffffff" stroke="#0284c7" stroke-width="2.5"/>
+      <line x1="15" y1="14" x2="31" y2="14" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="15" y1="20" x2="29" y2="20" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="15" y1="26" x2="23" y2="26" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="31" cy="31" r="5" fill="#0284c7"/>
+      <path d="M29 35l-1 7 3-2 3 2-1-7" fill="#0284c7"/>
+    </g></g>
+    <text x="330" y="248" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">End-Entity Certificate</text>
+    <text x="330" y="261" text-anchor="middle" font-size="8.8" fill="#64748b">Serial 0x1A2B · Issued by CA X</text>
+
+    <g transform="translate(548.6,111.6) scale(1.1)">
+    <g>
+      <rect x="14" y="2" width="20" height="8" rx="4" fill="#0f172a"/>
+      <text x="24" y="8" text-anchor="middle" font-size="6" font-weight="800" fill="#ffffff" font-family="sans-serif">OCSP</text>
+      <rect x="8" y="12" width="32" height="9" rx="2.5" fill="#2563eb"/>
+      <circle cx="13" cy="16.5" r="1.5" fill="#93c5fd"/><rect x="18" y="15.5" width="17" height="2" rx="1" fill="#bfdbfe"/>
+      <rect x="8" y="23" width="32" height="9" rx="2.5" fill="#1d4ed8"/>
+      <circle cx="13" cy="27.5" r="1.5" fill="#93c5fd"/><rect x="18" y="26.5" width="17" height="2" rx="1" fill="#bfdbfe"/>
+      <rect x="8" y="34" width="32" height="9" rx="2.5" fill="#1e40af"/>
+      <circle cx="13" cy="38.5" r="1.5" fill="#93c5fd"/><rect x="18" y="37.5" width="17" height="2" rx="1" fill="#bfdbfe"/>
+    </g></g>
+    <text x="575" y="178" text-anchor="middle" font-size="11.5" font-weight="800" fill="#0f172a">OCSP Responder</text>
+    <text x="575" y="192" text-anchor="middle" font-size="8.8" fill="#475569">CaSignerMatcher key-first scoring</text>
+
+    <g transform="translate(789.8,48.8) scale(1.05)">
+    <g>
+      <rect x="7" y="7" width="34" height="34" rx="5" fill="#1c1917"/>
+      <g stroke="#f59e0b" stroke-width="2" stroke-linecap="round">
+        <line x1="15" y1="3" x2="15" y2="7"/><line x1="21" y1="3" x2="21" y2="7"/><line x1="27" y1="3" x2="27" y2="7"/><line x1="33" y1="3" x2="33" y2="7"/>
+        <line x1="15" y1="41" x2="15" y2="45"/><line x1="21" y1="41" x2="21" y2="45"/><line x1="27" y1="41" x2="27" y2="45"/><line x1="33" y1="41" x2="33" y2="45"/>
+        <line x1="3" y1="15" x2="7" y2="15"/><line x1="3" y1="21" x2="7" y2="21"/><line x1="3" y1="27" x2="7" y2="27"/><line x1="3" y1="33" x2="7" y2="33"/>
+        <line x1="41" y1="15" x2="45" y2="15"/><line x1="41" y1="21" x2="45" y2="21"/><line x1="41" y1="27" x2="45" y2="27"/><line x1="41" y1="33" x2="45" y2="33"/>
+      </g>
+      <rect x="16" y="21" width="16" height="12" rx="2" fill="#f59e0b"/>
+      <path d="M19 21v-3a5 5 0 0 1 10 0v3" fill="none" stroke="#f59e0b" stroke-width="2.5"/>
+      <circle cx="24" cy="27" r="1.8" fill="#1c1917"/>
+      <circle cx="37" cy="37" r="2.2" fill="#22c55e"/>
+    </g></g>
+    <text x="815" y="112" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">HSM (PKCS#11)</text>
+    <text x="815" y="125" text-anchor="middle" font-size="8.8" fill="#64748b">Signer private key</text>
+
+    <g transform="translate(789.8,186.8) scale(1.05)">
+    <g>
+      <rect x="7" y="9" width="34" height="23" rx="3" fill="#1e293b"/>
+      <rect x="10" y="12" width="28" height="17" rx="1.5" fill="#3b82f6"/>
+      <rect x="20.5" y="18.5" width="7" height="6" rx="1" fill="#f8fafc"/>
+      <path d="M22 18.5v-1.8a2 2 0 0 1 4 0v1.8" fill="none" stroke="#f8fafc" stroke-width="1.6"/>
+      <path d="M3 34h42l-3 4H6z" fill="#475569"/>
+    </g></g>
+    <text x="815" y="248" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">Relying Party</text>
+    <text x="815" y="261" text-anchor="middle" font-size="8.8" fill="#64748b">Verifies chain &amp; EKU</text>
+
+    <line x1="136" y1="134" x2="294" y2="78" stroke="#dc2626" stroke-width="1.8" marker-end="url(#arr-red)"/>
+    <text x="208" y="96" text-anchor="middle" font-size="9.2" font-weight="700" fill="#dc2626">issues</text>
+    <line x1="136" y1="160" x2="294" y2="206" stroke="#dc2626" stroke-width="1.8" marker-end="url(#arr-red)"/>
+    <text x="208" y="196" text-anchor="middle" font-size="9.2" font-weight="700" fill="#dc2626">issues</text>
+
+    <line x1="366" y1="74" x2="538" y2="124" stroke="#16a34a" stroke-width="1.8" stroke-dasharray="5,3" marker-end="url(#arr-green)"/>
+    <text x="462" y="88" text-anchor="middle" font-size="9.2" font-weight="700" fill="#15803d">match ✔ same CA + EKU</text>
+
+    <line x1="612" y1="126" x2="778" y2="82" stroke="#d97706" stroke-width="2" marker-end="url(#arr-amber)"/>
+    <text x="698" y="93" text-anchor="middle" font-size="9.2" font-weight="700" fill="#b45309">sign in HSM</text>
+
+    <line x1="778" y1="202" x2="612" y2="152" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+    <text x="716" y="166" text-anchor="middle" font-size="8.8" font-weight="700" fill="#1d4ed8">CertID: issuerKeyHash</text>
+    <line x1="612" y1="162" x2="778" y2="212" stroke="#16a34a" stroke-width="1.8" marker-end="url(#arr-green)"/>
+    <text x="676" y="212" text-anchor="middle" font-size="8.8" font-weight="700" fill="#15803d">signed response + cert chain</text>
+
+    <rect x="175" y="274" width="570" height="28" rx="6" fill="#fff7ed" stroke="#f97316" stroke-width="1.3"/>
+    <text x="460" y="292" text-anchor="middle" font-size="9.5" font-weight="700" fill="#9a3412">No matching authorised signer → unsigned unauthorized (6) · never signs with a wrong CA key</text>
+  
+</svg>

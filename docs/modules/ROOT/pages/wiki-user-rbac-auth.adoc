@@ -51,5 +51,5 @@ Configured in `SecurityConfig.java:153-244` (`SessionCreationPolicy.STATELESS`, 
 * **`SELF_MANAGEMENT` Mode**: `AdminUserInitializer` seeds roles & admin; `POST /api/v1/auth/login` verifies BCrypt and issues 8h HS256 JWT (`LocalJwtTokenService.java:26-138`).
 * **mTLS Client Certificate**: Tomcat `:8443` (`WANT`) + `ClientCertificateAuthFilter` + `UserCertificateService`. In `KEYCLOAK` mode, `/login/mtls` authenticates natively without issuing an unusable local HS256 JWT (`AuthenticationService.java:100-115`).
 
-image::diagrams/05-auth-flows-sequence.svg[Authentication Flows Sequence Diagram,width=100%]
+image::diagrams/11-auth-rbac-security.svg[Authentication Modes and RBAC Zones,width=100%]
 

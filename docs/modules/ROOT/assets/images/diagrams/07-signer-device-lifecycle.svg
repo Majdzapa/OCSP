@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 320" width="920" height="320" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#2563eb"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#16a34a"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#d97706"/></marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#dc2626"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#7c3aed"/></marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#0d9488"/></marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#475569"/></marker>
+  </defs>
+  <rect width="920" height="320" rx="12" fill="#ffffff"/>
+  
+    <!-- Top: Signer Lifecycle -->
+    <text x="24" y="24" font-size="10" font-weight="800" fill="#1e3a8a">A · OCSP SIGNER LIFECYCLE</text>
+    <rect x="24" y="42" width="136" height="48" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+    <text x="92" y="63" text-anchor="middle" font-size="10.5" font-weight="800" fill="#334155">DRAFT</text>
+    <text x="92" y="78" text-anchor="middle" font-size="8.5" fill="#64748b">created · tokens bound</text>
+
+    <rect x="224" y="42" width="152" height="48" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="300" y="63" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0369a1">CSR_GENERATED</text>
+    <text x="300" y="78" text-anchor="middle" font-size="8.5" fill="#0284c7">keypair in HSM · CSR ready</text>
+
+    <rect x="440" y="42" width="156" height="48" rx="8" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.5"/>
+    <text x="518" y="63" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0f766e">CERT_IMPORTED</text>
+    <text x="518" y="78" text-anchor="middle" font-size="8.5" fill="#0d9488">SPKI + EKU verified (0 HSM)</text>
+
+    <rect x="664" y="42" width="180" height="48" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="754" y="63" text-anchor="middle" font-size="11" font-weight="800" fill="#166534">ACTIVE</text>
+    <text x="754" y="78" text-anchor="middle" font-size="8.5" fill="#15803d">signs live /ocsp responses</text>
+
+    <line x1="160" y1="66" x2="222" y2="66" stroke="#475569" stroke-width="1.8" marker-end="url(#arr-slate)"/>
+    <text x="191" y="59" text-anchor="middle" font-size="8.5" font-weight="600" fill="#475569">POST /csr</text>
+    <line x1="376" y1="66" x2="438" y2="66" stroke="#475569" stroke-width="1.8" marker-end="url(#arr-slate)"/>
+    <text x="407" y="59" text-anchor="middle" font-size="8.5" font-weight="600" fill="#475569">POST /cert</text>
+    <line x1="596" y1="66" x2="662" y2="66" stroke="#16a34a" stroke-width="2" marker-end="url(#arr-green)"/>
+    <text x="629" y="59" text-anchor="middle" font-size="8.5" font-weight="700" fill="#15803d">PUT /activate</text>
+
+    <!-- Secondary states -->
+    <rect x="260" y="148" width="196" height="48" rx="8" fill="#fff7ed" stroke="#f97316" stroke-width="1.5"/>
+    <text x="358" y="169" text-anchor="middle" font-size="10" font-weight="800" fill="#c2410c">TOKEN_LOCKED</text>
+    <text x="358" y="184" text-anchor="middle" font-size="8.5" fill="#9a3412">tryLater (3) until PIN unlock</text>
+
+    <rect x="488" y="148" width="176" height="48" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+    <text x="576" y="169" text-anchor="middle" font-size="10" font-weight="800" fill="#334155">INACTIVE</text>
+    <text x="576" y="184" text-anchor="middle" font-size="8.5" fill="#64748b">paused (THIS_NODE / ALL)</text>
+
+    <rect x="696" y="148" width="184" height="48" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="1.5"/>
+    <text x="788" y="169" text-anchor="middle" font-size="10" font-weight="800" fill="#b91c1c">EXPIRED</text>
+    <text x="788" y="184" text-anchor="middle" font-size="8.5" fill="#dc2626">now &gt; notAfter (cron alerts 3d)</text>
+
+    <line x1="684" y1="90" x2="412" y2="147" stroke="#ea580c" stroke-width="1.7" stroke-dasharray="5,3" marker-end="url(#arr-amber)"/>
+    <text x="525" y="114" font-size="8.3" font-weight="700" fill="#c2410c">token locked</text>
+    <line x1="432" y1="148" x2="704" y2="92" stroke="#16a34a" stroke-width="1.7" marker-end="url(#arr-green)"/>
+    <text x="582" y="131" font-size="8.3" font-weight="700" fill="#15803d">PIN unlocked</text>
+
+    <line x1="726" y1="90" x2="604" y2="146" stroke="#475569" stroke-width="1.6" marker-end="url(#arr-slate)"/>
+    <line x1="772" y1="90" x2="788" y2="146" stroke="#dc2626" stroke-width="1.6" marker-end="url(#arr-red)"/>
+
+    <g transform="translate(70.4,140.4) scale(0.9)">
+    <g>
+      <circle cx="24" cy="20" r="13" fill="#1e3a8a"/>
+      <path d="M18 30l-3 13 9-4 9 4-3-13" fill="#1d4ed8"/>
+      <path d="M18 20l4 4 8-8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g></g>
+    <text x="92" y="198" text-anchor="middle" font-size="8.5" font-weight="700" fill="#b45309">Daily 00:00 cron alerts</text>
+    <text x="92" y="210" text-anchor="middle" font-size="8.2" fill="#b45309">&lt;= 3 days before expiry</text>
+
+    <!-- Bottom: Pattern 2 HSM Device Lifecycle -->
+    <rect x="24" y="232" width="872" height="74" rx="9" fill="#fffbeb" stroke="#fbbf24" stroke-width="1.5"/>
+    <text x="40" y="250" font-size="9.5" font-weight="800" fill="#b45309">B · CRYPTO DEVICE LIFECYCLE (PATTERN 2 ZERO-PIN AT REST)</text>
+
+    <rect x="44" y="260" width="160" height="34" rx="6" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>
+    <text x="124" y="281" text-anchor="middle" font-size="10" font-weight="800" fill="#92400e">LOCKED (Boot State)</text>
+
+    <rect x="366" y="260" width="180" height="34" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/>
+    <text x="456" y="281" text-anchor="middle" font-size="10" font-weight="800" fill="#166534">ACTIVE (C_Login Pool)</text>
+
+    <rect x="706" y="260" width="168" height="34" rx="6" fill="#fef2f2" stroke="#ef4444" stroke-width="1.5"/>
+    <text x="790" y="281" text-anchor="middle" font-size="10" font-weight="800" fill="#b91c1c">ERROR (Health DOWN)</text>
+
+    <line x1="204" y1="270" x2="364" y2="270" stroke="#16a34a" stroke-width="1.8" marker-end="url(#arr-green)"/>
+    <text x="284" y="264" text-anchor="middle" font-size="8.2" font-weight="700" fill="#15803d">POST /activate (wipe PIN)</text>
+    <line x1="364" y1="286" x2="204" y2="286" stroke="#d97706" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+    <text x="284" y="298" text-anchor="middle" font-size="8.2" font-weight="700" fill="#b45309">C_Logout / USER_NOT_LOGGED_IN</text>
+    <line x1="546" y1="277" x2="704" y2="277" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arr-red)"/>
+    <text x="625" y="271" text-anchor="middle" font-size="8.2" fill="#b91c1c">PKCS#11 transport fault</text>
+  
+</svg>
