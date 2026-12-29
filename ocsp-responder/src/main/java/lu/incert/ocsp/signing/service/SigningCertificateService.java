@@ -483,10 +483,28 @@ public class SigningCertificateService {
         if (signingCertificateId == null) {
             return;
         }
-        List<OcspSigner.RegisteredSigner> filtered = buildRegisteredSignerSnapshot(signingCertificateId);
+        excludeSignersLocally(java.util.Set.of(signingCertificateId));
+    }
+
+    /**
+     * Pauses one or more signing certificates ONLY in this JVM's in-memory {@link OcspSigner}
+     * in a single atomic snapshot rebuild (prevents multi-key signers from overwriting prior exclusions).
+     */
+    @Transactional(readOnly = true)
+    public void excludeSignersLocally(java.util.Collection<Long> signingCertificateIds) {
+        if (signingCertificateIds == null || signingCertificateIds.isEmpty()) {
+            return;
+        }
+        java.util.Set<Long> excludeSet = signingCertificateIds.stream()
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        if (excludeSet.isEmpty()) {
+            return;
+        }
+        List<OcspSigner.RegisteredSigner> filtered = buildRegisteredSignerSnapshot(excludeSet);
         ocspSigner.syncRegisteredSigners(filtered);
-        log.info("Paused signing certificate id={} locally on THIS NODE ONLY (remaining local active signers={})",
-                signingCertificateId, filtered.size());
+        log.info("Paused signing certificate ids={} locally on THIS NODE ONLY (remaining local active signers={})",
+                excludeSet, filtered.size());
     }
 
     public record SigningConfigurationChangedEvent(
@@ -506,13 +524,13 @@ public class SigningCertificateService {
     }
 
     private void syncAllSignersWithHsm() {
-        ocspSigner.syncRegisteredSigners(buildRegisteredSignerSnapshot(null));
+        ocspSigner.syncRegisteredSigners(buildRegisteredSignerSnapshot(java.util.Set.of()));
     }
 
-    private List<OcspSigner.RegisteredSigner> buildRegisteredSignerSnapshot(Long excludeCertId) {
+    private List<OcspSigner.RegisteredSigner> buildRegisteredSignerSnapshot(java.util.Set<Long> excludeCertIds) {
         Instant now = Instant.now();
         return repository.findAllByActiveTrueOrderByActivatedAtDesc().stream()
-                .filter(c -> excludeCertId == null || !excludeCertId.equals(c.getId()))
+                .filter(c -> excludeCertIds == null || excludeCertIds.isEmpty() || !excludeCertIds.contains(c.getId()))
                 .filter(c -> c.getNotAfter() == null || !now.isAfter(c.getNotAfter()))
                 .map(c -> {
                     try {

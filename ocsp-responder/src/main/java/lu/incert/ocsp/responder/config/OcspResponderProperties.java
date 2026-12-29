@@ -21,6 +21,6 @@ public class OcspResponderProperties {
     /** Maximum number of CertIDs answered in a single request. */
     private int maxCertIds;
 
-    /** Maximum RFC 8954 nonce length in octets. */
+    /** Maximum RFC 9654 (obsoletes RFC 8954) nonce length in octets (default 128). */
     private int maxNonceOctets;
 }

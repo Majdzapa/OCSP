@@ -153,7 +153,7 @@ ocsp:
     next-update-window: ${OCSP_NEXT_UPDATE_WINDOW:PT24H}
     max-request-bytes: ${OCSP_MAX_REQUEST_BYTES:10240}
     max-cert-ids: ${OCSP_MAX_CERT_IDS:10}
-    max-nonce-octets: ${OCSP_MAX_NONCE_OCTETS:32}
+    max-nonce-octets: ${OCSP_MAX_NONCE_OCTETS:128}
   client:
     default-responder-url: ${OCSP_RESPONDER_URL:http://${OCSP_RESPONDER_HOST:localhost}:${OCSP_RESPONDER_PORT:8080}/ocsp}
     pki-dir: ${PKI_DIR:./data/pki}

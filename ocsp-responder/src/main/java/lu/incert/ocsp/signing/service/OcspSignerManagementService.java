@@ -1047,13 +1047,17 @@ public class OcspSignerManagementService {
         }
         List<OcspKeyEntity> signerKeys = keyRepository.findAllBySigner_IdOrderByIdDesc(signer.getId());
         if (lu.incert.ocsp.signing.event.ClusterControlBroadcastEvent.SCOPE_THIS_NODE.equalsIgnoreCase(scope)) {
+            java.util.Set<Long> certIdsToExclude = new java.util.LinkedHashSet<>();
             if (signer.getSigningCertificateId() != null) {
-                signingCertificateService.excludeSignerLocally(signer.getSigningCertificateId());
+                certIdsToExclude.add(signer.getSigningCertificateId());
             }
             for (OcspKeyEntity k : signerKeys) {
                 if (k.isActive() && k.getSigningCertificateId() != null) {
-                    signingCertificateService.excludeSignerLocally(k.getSigningCertificateId());
+                    certIdsToExclude.add(k.getSigningCertificateId());
                 }
+            }
+            if (!certIdsToExclude.isEmpty()) {
+                signingCertificateService.excludeSignersLocally(certIdsToExclude);
             }
             return toDto(signer, mapLiveDevices());
         }

@@ -115,7 +115,7 @@ public class OcspClientController {
             "service", "Incert OCSP Client & Testing Service",
             "version", "3.0.0",
             "defaultResponderUrl", clientProperties.getDefaultResponderUrl(),
-            "rfcCompliance", List.of("RFC 6960 (OCSP)", "RFC 8954 (Nonce Extension)")
+            "rfcCompliance", List.of("RFC 6960 (OCSP)", "RFC 9654 (Nonce Extension)")
         ));
     }
 

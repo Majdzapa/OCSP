@@ -386,12 +386,57 @@ class OcspResponderServiceTest {
     }
 
 
+    @Test
+    void shouldEnforceRfc9654NonceLengthBounds() throws Exception {
+        BigInteger serial = BigInteger.valueOf(33333);
+        CertificateID certId = new CertificateID(
+                new JcaDigestCalculatorProviderBuilder().setProvider("BC").build().get(CertificateID.HASH_SHA1),
+                caCertHolder, serial);
+        when(statusService.findByCertId(any(), any(), any())).thenReturn(Optional.empty());
+
+        // 128-octet nonce (RFC 9654 max) -> accepted and echoed
+        byte[] nonce128 = new byte[128];
+        java.util.Arrays.fill(nonce128, (byte) 0x5A);
+        OCSPReqBuilder req128 = new OCSPReqBuilder();
+        req128.addRequest(certId);
+        req128.setRequestExtensions(new org.bouncycastle.asn1.x509.Extensions(
+                new org.bouncycastle.asn1.x509.Extension(
+                        org.bouncycastle.asn1.ocsp.OCSPObjectIdentifiers.id_pkix_ocsp_nonce, false,
+                        new org.bouncycastle.asn1.DEROctetString(nonce128))));
+        OCSPResp resp128 = new OCSPResp(service.handle(req128.build().getEncoded()));
+        assertThat(resp128.getStatus()).isEqualTo(OCSPRespBuilder.SUCCESSFUL);
+        BasicOCSPResp basic128 = (BasicOCSPResp) resp128.getResponseObject();
+        assertThat(basic128.getExtension(org.bouncycastle.asn1.ocsp.OCSPObjectIdentifiers.id_pkix_ocsp_nonce)).isNotNull();
+
+        // 129-octet nonce (exceeds RFC 9654 max) -> MALFORMED_REQUEST
+        byte[] nonce129 = new byte[129];
+        java.util.Arrays.fill(nonce129, (byte) 0x5B);
+        OCSPReqBuilder req129 = new OCSPReqBuilder();
+        req129.addRequest(certId);
+        req129.setRequestExtensions(new org.bouncycastle.asn1.x509.Extensions(
+                new org.bouncycastle.asn1.x509.Extension(
+                        org.bouncycastle.asn1.ocsp.OCSPObjectIdentifiers.id_pkix_ocsp_nonce, false,
+                        new org.bouncycastle.asn1.DEROctetString(nonce129))));
+        OCSPResp resp129 = new OCSPResp(service.handle(req129.build().getEncoded()));
+        assertThat(resp129.getStatus()).isEqualTo(OCSPRespBuilder.MALFORMED_REQUEST);
+
+        // 0-octet nonce (below RFC 9654 min of 1) -> MALFORMED_REQUEST
+        OCSPReqBuilder req0 = new OCSPReqBuilder();
+        req0.addRequest(certId);
+        req0.setRequestExtensions(new org.bouncycastle.asn1.x509.Extensions(
+                new org.bouncycastle.asn1.x509.Extension(
+                        org.bouncycastle.asn1.ocsp.OCSPObjectIdentifiers.id_pkix_ocsp_nonce, false,
+                        new org.bouncycastle.asn1.DEROctetString(new byte[0]))));
+        OCSPResp resp0 = new OCSPResp(service.handle(req0.build().getEncoded()));
+        assertThat(resp0.getStatus()).isEqualTo(OCSPRespBuilder.MALFORMED_REQUEST);
+    }
+
     private static OcspResponderProperties responderProperties() {
         OcspResponderProperties properties = new OcspResponderProperties();
         properties.setNextUpdateWindow(Duration.ofHours(24));
         properties.setMaxRequestBytes(10 * 1024);
         properties.setMaxCertIds(10);
-        properties.setMaxNonceOctets(32);
+        properties.setMaxNonceOctets(128);
         return properties;
     }
 }

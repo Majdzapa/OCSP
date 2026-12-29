@@ -64,5 +64,24 @@ class OcspSignerControllerTest {
         assertThat(adminRes.getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(signerService, times(1)).importCertificate(1L, explicitActivateReq);
     }
+
+    @Test
+    void getCsr_generateIfMissingForbiddenForAuditor() {
+        Authentication auditorAuth = new UsernamePasswordAuthenticationToken(
+                "auditor", null, List.of(new SimpleGrantedAuthority("ROLE_AUDITOR")));
+        when(signerService.getCsr(1L, false)).thenReturn(java.util.Optional.empty());
+
+        // Auditor reading existing CSR (generateIfMissing=false) is allowed
+        assertThat(controller.getCsr(1L, false, auditorAuth).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        // Auditor attempting to mutate/generate CSR via GET ?generateIfMissing=true is forbidden
+        assertThat(controller.getCsr(1L, true, auditorAuth).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(signerService, never()).getCsr(1L, true);
+
+        // Agent attempting ?generateIfMissing=true is allowed
+        when(signerService.getCsr(1L, true)).thenReturn(java.util.Optional.empty());
+        assertThat(controller.getCsr(1L, true, agentAuth).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        verify(signerService, times(1)).getCsr(1L, true);
+    }
 }
 

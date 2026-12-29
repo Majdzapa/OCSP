@@ -125,7 +125,12 @@ public class OcspSignerController {
     @PreAuthorize("hasPermission(null, 'SIGNING_CERT_READ')")
     public ResponseEntity<?> getCsr(
             @PathVariable Long id,
-            @RequestParam(name = "generateIfMissing", defaultValue = "false") boolean generateIfMissing) {
+            @RequestParam(name = "generateIfMissing", defaultValue = "false") boolean generateIfMissing,
+            Authentication auth) {
+        if (generateIfMissing && !canCreateCsr(auth)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Generating a CSR requires SIGNING_CERT_CREATE_CSR permission (ROLE_ADMIN or ROLE_AGENT)"));
+        }
         try {
             return signerService.getCsr(id, generateIfMissing)
                     .<ResponseEntity<?>>map(ResponseEntity::ok)
@@ -303,5 +308,11 @@ public class OcspSignerController {
     private static boolean isAdmin(Authentication auth) {
         return auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
+    private static boolean canCreateCsr(Authentication auth) {
+        return auth != null && auth.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .anyMatch(r -> "ROLE_ADMIN".equals(r) || "ROLE_AGENT".equals(r) || "ROLE_OPERATOR".equals(r));
     }
 }

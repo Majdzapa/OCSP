@@ -103,11 +103,13 @@ public class AuthenticationService {
         }
         AuthenticationMode mode = resolvedMode();
         return userCertificateService.authenticateByClientCertificate(clientCert).map(principal -> {
-            String accessToken = localJwtTokenService.issueToken(principal);
             Map<String, Object> payload = buildSuccessPayload(mode, principal, "MTLS");
-            payload.put("accessToken", accessToken);
-            payload.put("tokenType", "Bearer");
-            payload.put("expiresIn", localJwtTokenService.expiresInSeconds());
+            if (!mode.isKeycloak()) {
+                String accessToken = localJwtTokenService.issueToken(principal);
+                payload.put("accessToken", accessToken);
+                payload.put("tokenType", "Bearer");
+                payload.put("expiresIn", localJwtTokenService.expiresInSeconds());
+            }
             return payload;
         });
     }
