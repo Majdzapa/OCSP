@@ -37,7 +37,6 @@ public class UserCertificateEntity {
     @Column(name = "issuer_dn", length = 512, nullable = false)
     private String issuerDn;
 
-    @Lob
     @Column(name = "certificate_pem", nullable = false, columnDefinition = "TEXT")
     private String certificatePem;
 

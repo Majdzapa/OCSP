@@ -37,7 +37,6 @@ public class TrustedCaEntity {
     @Column(name = "fingerprint_sha256", length = 64, nullable = false, unique = true)
     private String fingerprintSha256;
 
-    @Lob
     @Column(name = "certificate_pem", nullable = false, columnDefinition = "TEXT")
     private String certificatePem;
 
