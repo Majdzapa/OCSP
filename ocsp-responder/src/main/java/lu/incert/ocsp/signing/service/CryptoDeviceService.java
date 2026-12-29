@@ -584,6 +584,12 @@ public class CryptoDeviceService {
 
     private static int inferKeyBitsFromSpki(SubjectPublicKeyInfo spki, String alg) {
         try {
+            if ("ML-DSA".equalsIgnoreCase(alg) || "MLDSA".equalsIgnoreCase(alg)) {
+                var oid = spki.getAlgorithm().getAlgorithm();
+                if (org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_ml_dsa_44.equals(oid)) return 44;
+                if (org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_ml_dsa_87.equals(oid)) return 87;
+                return 65;
+            }
             if ("EC".equalsIgnoreCase(alg)) {
                 int len = spki.getPublicKeyData().getBytes().length;
                 if (len >= 133) return 521;
@@ -593,6 +599,7 @@ public class CryptoDeviceService {
             var rsa = org.bouncycastle.asn1.pkcs.RSAPublicKey.getInstance(spki.parsePublicKey());
             return rsa.getModulus().bitLength();
         } catch (Exception ignored) {
+            if ("ML-DSA".equalsIgnoreCase(alg) || "MLDSA".equalsIgnoreCase(alg)) return 65;
             return "EC".equalsIgnoreCase(alg) ? 256 : 3072;
         }
     }

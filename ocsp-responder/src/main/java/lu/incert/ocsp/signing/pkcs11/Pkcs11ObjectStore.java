@@ -1,8 +1,11 @@
 package lu.incert.ocsp.signing.pkcs11;
 
+import lu.incert.ocsp.signing.pkcs11.crypto.MlDsaKeyPairStrategy;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.DERNull;
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
 import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
 import org.bouncycastle.asn1.sec.SECObjectIdentifiers;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
@@ -39,7 +42,7 @@ final class Pkcs11ObjectStore {
             }
             long keyType = readUlongAttribute(session, privHandle, Pkcs11Constants.CKA_KEY_TYPE)
                     .orElse(Pkcs11Constants.CKK_RSA);
-            String alg = keyType == Pkcs11Constants.CKK_EC ? "EC" : "RSA";
+            String alg = Pkcs11Constants.keyTypeName(keyType);
             int bits = resolveKeySizeBits(session, privHandle, label, keyType);
             result.add(new KeyMetadata(label, alg, bits, privHandle));
         }
@@ -76,6 +79,20 @@ final class Pkcs11ObjectStore {
 
     SubjectPublicKeyInfo extractSubjectPublicKeyInfo(long session, long pubKeyHandle) {
         long keyType = library.cGetAttributeUlong(session, pubKeyHandle, Pkcs11Constants.CKA_KEY_TYPE);
+        if (keyType == Pkcs11Constants.CKK_ML_DSA) {
+            byte[] rawPubKey = library.cGetAttributeValue(session, pubKeyHandle, Pkcs11Constants.CKA_VALUE);
+            int paramSet = readUlongAttribute(session, pubKeyHandle, Pkcs11Constants.CKA_PARAMETER_SET)
+                    .map(MlDsaKeyPairStrategy::fromParameterSet)
+                    .orElseGet(() -> inferMlDsaParamSetFromPublicKeyLength(rawPubKey));
+            ASN1ObjectIdentifier oid = switch (paramSet) {
+                case 44 -> NISTObjectIdentifiers.id_ml_dsa_44;
+                case 65 -> NISTObjectIdentifiers.id_ml_dsa_65;
+                case 87 -> NISTObjectIdentifiers.id_ml_dsa_87;
+                default -> throw new IllegalStateException("Unsupported ML-DSA parameter set: " + paramSet);
+            };
+            // RFC 9881: ML-DSA AlgorithmIdentifier parameters MUST be absent (no DERNull).
+            return new SubjectPublicKeyInfo(new AlgorithmIdentifier(oid), rawPubKey);
+        }
         if (keyType == Pkcs11Constants.CKK_EC) {
             byte[] ecParams = library.cGetAttributeValue(session, pubKeyHandle, Pkcs11Constants.CKA_EC_PARAMS);
             byte[] ecPointRaw = library.cGetAttributeValue(session, pubKeyHandle, Pkcs11Constants.CKA_EC_POINT);
@@ -152,6 +169,14 @@ final class Pkcs11ObjectStore {
         long targetHandle = findByClassAndLabel(session, Pkcs11Constants.CKO_PUBLIC_KEY, label)
                 .orElse(privHandle);
         try {
+            if (keyType == Pkcs11Constants.CKK_ML_DSA) {
+                Optional<Long> ckp = readUlongAttribute(session, targetHandle, Pkcs11Constants.CKA_PARAMETER_SET);
+                if (ckp.isPresent()) {
+                    return MlDsaKeyPairStrategy.fromParameterSet(ckp.get());
+                }
+                byte[] pubBytes = library.cGetAttributeValue(session, targetHandle, Pkcs11Constants.CKA_VALUE);
+                return inferMlDsaParamSetFromPublicKeyLength(pubBytes);
+            }
             if (keyType == Pkcs11Constants.CKK_EC) {
                 byte[] ecParams = library.cGetAttributeValue(session, targetHandle, Pkcs11Constants.CKA_EC_PARAMS);
                 if (ecParams != null && ecParams.length > 0) {
@@ -171,7 +196,21 @@ final class Pkcs11ObjectStore {
                 return new BigInteger(1, modulus).bitLength();
             }
         } catch (Exception ignored) {}
+        if (keyType == Pkcs11Constants.CKK_ML_DSA) return 65;
         return keyType == Pkcs11Constants.CKK_EC ? 256 : 2048;
+    }
+
+    private static int inferMlDsaParamSetFromPublicKeyLength(byte[] rawPubKey) {
+        if (rawPubKey == null) {
+            return 65;
+        }
+        return switch (rawPubKey.length) {
+            case 1312 -> 44;
+            case 1952 -> 65;
+            case 2592 -> 87;
+            default -> throw new IllegalStateException(
+                    "Unexpected ML-DSA public key length: " + rawPubKey.length + " bytes (expected 1312, 1952, or 2592)");
+        };
     }
 
     private static byte[] unwrapEcPoint(byte[] raw) {

@@ -11,7 +11,8 @@ public final class SignatureStrategies {
     private final CopyOnWriteArrayList<SignatureStrategy> strategies = new CopyOnWriteArrayList<>(List.of(
             new EcdsaSignatureStrategy(),
             new RsaPssSignatureStrategy(),
-            new RsaPkcsSignatureStrategy()
+            new RsaPkcsSignatureStrategy(),
+            new MlDsaSignatureStrategy()
     ));
 
     public void register(SignatureStrategy strategy) {

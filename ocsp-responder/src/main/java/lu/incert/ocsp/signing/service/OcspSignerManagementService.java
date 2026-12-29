@@ -1450,20 +1450,29 @@ public class OcspSignerManagementService {
         if ("ECDSA".equals(clean)) {
             return "EC";
         }
-        if (!"RSA".equals(clean) && !"EC".equals(clean)) {
-            throw new IllegalArgumentException("Unsupported keyAlgorithm '" + raw + "'. Supported: [RSA, EC]");
+        if ("MLDSA".equals(clean) || clean.startsWith("ML-DSA")) {
+            return "ML-DSA";
+        }
+        if (!"RSA".equals(clean) && !"EC".equals(clean) && !"ML-DSA".equals(clean)) {
+            throw new IllegalArgumentException("Unsupported keyAlgorithm '" + raw + "'. Supported: [RSA, EC, ML-DSA]");
         }
         return clean;
     }
 
     private static int resolveKeySize(String keyAlg, Integer requestedSize) {
         if (requestedSize == null) {
-            return "EC".equals(keyAlg) ? 256 : 3072;
+            if ("EC".equals(keyAlg)) return 256;
+            if ("ML-DSA".equals(keyAlg)) return 65;
+            return 3072;
         }
-        List<Integer> allowed = "EC".equals(keyAlg) ? List.of(256, 384, 521) : List.of(2048, 3072, 4096);
+        List<Integer> allowed = switch (keyAlg) {
+            case "EC" -> List.of(256, 384, 521);
+            case "ML-DSA" -> List.of(44, 65, 87);
+            default -> List.of(2048, 3072, 4096);
+        };
         if (!allowed.contains(requestedSize)) {
             throw new IllegalArgumentException("Unsupported " + keyAlg + " key size: " + requestedSize
-                    + " bits. Allowed: " + allowed);
+                    + ". Allowed: " + allowed);
         }
         return requestedSize;
     }

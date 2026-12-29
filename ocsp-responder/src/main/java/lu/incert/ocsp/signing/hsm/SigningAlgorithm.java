@@ -17,7 +17,10 @@ public enum SigningAlgorithm {
     SHA512_WITH_RSA_PSS("SHA512withRSAandMGF1", "RSA"),
     SHA256_WITH_ECDSA("SHA256withECDSA", "EC"),
     SHA384_WITH_ECDSA("SHA384withECDSA", "EC"),
-    SHA512_WITH_ECDSA("SHA512withECDSA", "EC");
+    SHA512_WITH_ECDSA("SHA512withECDSA", "EC"),
+    ML_DSA_44("ML-DSA-44", "ML-DSA"),
+    ML_DSA_65("ML-DSA-65", "ML-DSA"),
+    ML_DSA_87("ML-DSA-87", "ML-DSA");
 
     private final String algorithmName;
     private final String keyType;
@@ -56,7 +59,13 @@ public enum SigningAlgorithm {
     }
 
     public static SigningAlgorithm defaultForKeyType(String keyType) {
-        return "EC".equalsIgnoreCase(keyType) ? SHA256_WITH_ECDSA : SHA256_WITH_RSA;
+        if ("EC".equalsIgnoreCase(keyType)) {
+            return SHA256_WITH_ECDSA;
+        }
+        if ("ML-DSA".equalsIgnoreCase(keyType) || "MLDSA".equalsIgnoreCase(keyType)) {
+            return ML_DSA_65;
+        }
+        return SHA256_WITH_RSA;
     }
 }
 

@@ -622,15 +622,24 @@ export const SignersPage = () => {
             value: k.keyAlgorithm,
             label: k.supported ? `${k.keyAlgorithm} — ✓ Supported (${k.mechanismName})` : `${k.keyAlgorithm} — ✗ Unsupported`,
         }))
-        : [{ value: 'RSA', label: 'RSA' }, { value: 'EC', label: 'EC (ECDSA)' }];
+        : [
+            { value: 'RSA', label: 'RSA' },
+            { value: 'EC', label: 'EC (ECDSA)' },
+            { value: 'ML-DSA', label: 'ML-DSA (Post-Quantum FIPS 204)' },
+        ];
 
     const selectedKeyCap = keyCapList.find((k) => k.keyAlgorithm === keyAlgorithm);
     const keySizeList = selectedKeyCap?.supportedKeySizes?.length
         ? selectedKeyCap.supportedKeySizes
-        : (keyAlgorithm === 'EC' ? [256, 384, 521] : [2048, 3072, 4096]);
+        : (keyAlgorithm === 'EC'
+            ? [256, 384, 521]
+            : (keyAlgorithm === 'ML-DSA' ? [44, 65, 87] : [2048, 3072, 4096]));
+    const mlDsaLevelLabel = (p) => (p === 44 ? 'ML-DSA-44 (NIST Level 2)' : (p === 65 ? 'ML-DSA-65 (NIST Level 3)' : `ML-DSA-${p} (NIST Level 5)`));
     const keySizeOptions = keySizeList.map((b) => ({
         value: String(b),
-        label: keyAlgorithm === 'EC' ? `P-${b} (${b} bits)` : `${b} bits`,
+        label: keyAlgorithm === 'EC'
+            ? `P-${b} (${b} bits)`
+            : (keyAlgorithm === 'ML-DSA' ? mlDsaLevelLabel(b) : `${b} bits`),
     }));
 
     const sigCapList = (capabilities?.signatureAlgorithms || []).filter((s) => s.keyType === keyAlgorithm);
@@ -641,7 +650,9 @@ export const SignersPage = () => {
         }))
         : (keyAlgorithm === 'EC'
             ? ['SHA256withECDSA', 'SHA384withECDSA', 'SHA512withECDSA']
-            : ['SHA256withRSA', 'SHA384withRSA', 'SHA512withRSA', 'SHA256withRSAandMGF1', 'SHA384withRSAandMGF1', 'SHA512withRSAandMGF1']
+            : (keyAlgorithm === 'ML-DSA'
+                ? ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87']
+                : ['SHA256withRSA', 'SHA384withRSA', 'SHA512withRSA', 'SHA256withRSAandMGF1', 'SHA384withRSAandMGF1', 'SHA512withRSAandMGF1'])
         ).map((a) => ({ value: a, label: a }));
 
     return (

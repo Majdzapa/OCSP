@@ -90,9 +90,17 @@ public class SigningCertificateValidityService {
                 ? newKeyLabel.trim()
                 : cert.getKeyLabel();
 
-        String keyAlg = (cert.getSignatureAlgorithm() != null
-                && cert.getSignatureAlgorithm().toUpperCase().contains("ECDSA")) ? "EC" : "RSA";
-        int resolvedKeySize = keySize != null ? keySize : ("EC".equals(keyAlg) ? 256 : 3072);
+        String sigAlgUpper = cert.getSignatureAlgorithm() != null
+                ? cert.getSignatureAlgorithm().toUpperCase()
+                : "";
+        String keyAlg = sigAlgUpper.contains("ML-DSA") || sigAlgUpper.contains("MLDSA")
+                ? "ML-DSA"
+                : (sigAlgUpper.contains("ECDSA") ? "EC" : "RSA");
+        int resolvedKeySize = keySize != null
+                ? keySize
+                : ("ML-DSA".equals(keyAlg)
+                        ? (sigAlgUpper.contains("44") ? 44 : (sigAlgUpper.contains("87") ? 87 : 65))
+                        : ("EC".equals(keyAlg) ? 256 : 3072));
 
         GenerateCsrRequest csrRequest = new GenerateCsrRequest(
                 targetKeyLabel,

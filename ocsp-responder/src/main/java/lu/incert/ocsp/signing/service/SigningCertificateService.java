@@ -586,7 +586,11 @@ public class SigningCertificateService {
                 : (reuse ? null : "RSA");
         int keySize = request.keySize() != null
                 ? request.keySize()
-                : (alg != null && ("EC".equals(alg) || "ECDSA".equals(alg)) ? 256 : 3072);
+                : (alg != null && ("EC".equals(alg) || "ECDSA".equals(alg))
+                        ? 256
+                        : (alg != null && ("ML-DSA".equals(alg) || "MLDSA".equals(alg) || alg.startsWith("ML-DSA"))
+                                ? 65
+                                : 3072));
         String sigAlg = (request.signatureAlgorithm() != null && !request.signatureAlgorithm().isBlank())
                 ? request.signatureAlgorithm().trim()
                 : null;
@@ -827,13 +831,24 @@ public class SigningCertificateService {
             X509CertificateHolder holder,
             String providerId,
             String keyLabel) {
-        String keyType = isEcCertificate(holder) ? "EC" : "RSA";
+        String mlDsaVariant = detectMlDsaVariant(holder);
+        String keyType = mlDsaVariant != null ? "ML-DSA" : (isEcCertificate(holder) ? "EC" : "RSA");
         ProviderCapabilities liveCaps = null;
         try {
             liveCaps = ocspSigner.getProviderCapabilities(providerId);
         } catch (Exception ignored) {}
 
         if (requested == null || requested.isBlank()) {
+            if (mlDsaVariant != null) {
+                if (liveCaps != null && liveCaps.liveIntrospected()) {
+                    List<String> liveSupported = liveCaps.supportedSignatureAlgorithms().getOrDefault(keyType, List.of());
+                    if (!liveSupported.contains(mlDsaVariant)) {
+                        throw new IllegalArgumentException(
+                                "Signing algorithm " + mlDsaVariant + " is not supported on HSM provider '" + providerId + "'");
+                    }
+                }
+                return mlDsaVariant;
+            }
             if (liveCaps != null && liveCaps.liveIntrospected()) {
                 List<String> liveSupported = liveCaps.supportedSignatureAlgorithms().getOrDefault(keyType, List.of());
                 if (!liveSupported.isEmpty()) {
@@ -866,6 +881,18 @@ public class SigningCertificateService {
             return X9ObjectIdentifiers.id_ecPublicKey.equals(algId.getAlgorithm());
         } catch (Exception ignored) {
             return false;
+        }
+    }
+
+    private String detectMlDsaVariant(X509CertificateHolder holder) {
+        try {
+            var oid = holder.getSubjectPublicKeyInfo().getAlgorithm().getAlgorithm();
+            if (org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_ml_dsa_44.equals(oid)) return "ML-DSA-44";
+            if (org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_ml_dsa_65.equals(oid)) return "ML-DSA-65";
+            if (org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_ml_dsa_87.equals(oid)) return "ML-DSA-87";
+            return null;
+        } catch (Exception ignored) {
+            return null;
         }
     }
 }

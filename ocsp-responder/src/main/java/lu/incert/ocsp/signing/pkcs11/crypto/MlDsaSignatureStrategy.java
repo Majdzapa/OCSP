@@ -1,0 +1,61 @@
+package lu.incert.ocsp.signing.pkcs11.crypto;
+
+import lu.incert.ocsp.signing.pkcs11.Pkcs11Constants;
+import lu.incert.ocsp.signing.pkcs11.Pkcs11LibraryPort;
+import lu.incert.ocsp.signing.pkcs11.Pkcs11Mechanism;
+
+import java.util.List;
+
+/**
+ * Pure NIST FIPS 204 ML-DSA signing strategy ({@code ML-DSA-44}, {@code ML-DSA-65}, {@code ML-DSA-87})
+ * backed by PKCS#11 v3.2 {@code CKM_ML_DSA}.
+ * <p>
+ * Per FIPS 204, Pure ML-DSA computes {@code SHAKE256(tr || M')} inside the HSM using the token's
+ * public key hash {@code tr}; therefore the raw DER message bytes are always sent directly to
+ * {@code C_Sign} without JVM pre-hashing.
+ */
+public final class MlDsaSignatureStrategy implements SignatureStrategy {
+
+    private static final List<String> ALGORITHMS = List.of("ML-DSA-44", "ML-DSA-65", "ML-DSA-87");
+
+    @Override
+    public String keyType() {
+        return "ML-DSA";
+    }
+
+    @Override
+    public long pkcs11KeyType() {
+        return Pkcs11Constants.CKK_ML_DSA;
+    }
+
+    @Override
+    public List<String> supportedAlgorithms() {
+        return ALGORITHMS;
+    }
+
+    @Override
+    public long requiredMechanism(String signatureAlgorithm, boolean prehashInJvm) {
+        return Pkcs11Constants.CKM_ML_DSA;
+    }
+
+    @Override
+    public boolean supports(String signatureAlgorithm) {
+        return "ML-DSA-44".equalsIgnoreCase(signatureAlgorithm)
+                || "ML-DSA-65".equalsIgnoreCase(signatureAlgorithm)
+                || "ML-DSA-87".equalsIgnoreCase(signatureAlgorithm);
+    }
+
+    @Override
+    public byte[] sign(
+            Pkcs11LibraryPort library,
+            long session,
+            long keyHandle,
+            String signatureAlgorithm,
+            byte[] data,
+            boolean prehashInJvm) {
+        // FIPS 204 Pure ML-DSA: always sign raw message bytes inside the HSM (never pre-hash in JVM).
+        library.cSignInit(session, Pkcs11Mechanism.of(Pkcs11Constants.CKM_ML_DSA), keyHandle);
+        return library.cSign(session, data);
+    }
+}
+

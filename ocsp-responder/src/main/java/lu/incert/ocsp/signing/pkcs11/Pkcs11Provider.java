@@ -117,11 +117,12 @@ public final class Pkcs11Provider implements AutoCloseable {
                         mechName + " does not report CKF_GENERATE_KEY_PAIR on slot " + slotId));
             } else {
                 List<Integer> allowedSizes = ks.supportedKeySizes().stream()
-                        .filter(info::supportsKeySize)
+                        .filter(size -> ks.supportsKeySize(info, size))
                         .toList();
                 boolean supported = !allowedSizes.isEmpty();
+                String unit = "ML-DSA".equals(ks.keyAlgorithmName()) ? "parameter sets" : "bits";
                 String reason = supported
-                        ? "Supported via " + mechName + " (" + allowedSizes + " bits)"
+                        ? "Supported via " + mechName + " (" + allowedSizes + " " + unit + ")"
                         : "No supported key sizes fall within HSM range [" + info.minKeySize() + ".." + info.maxKeySize() + "]";
                 keyCaps.add(new ProviderCapabilities.KeyAlgorithmCapability(
                         ks.keyAlgorithmName(), supported, allowedSizes, info.minKeySize(), info.maxKeySize(), mechName, reason));
@@ -214,12 +215,14 @@ public final class Pkcs11Provider implements AutoCloseable {
                                 + config.providerId() + "' (missing " + genMechName + " on slot " + slotId + ")");
             }
             if (resolvedKeySize != null) {
-                if (!ks.supportedKeySizes().contains(resolvedKeySize) || !genInfo.supportsKeySize(resolvedKeySize)) {
-                    List<Integer> allowed = ks.supportedKeySizes().stream().filter(genInfo::supportsKeySize).toList();
+                if (!ks.supportedKeySizes().contains(resolvedKeySize) || !ks.supportsKeySize(genInfo, resolvedKeySize)) {
+                    List<Integer> allowed = ks.supportedKeySizes().stream()
+                            .filter(size -> ks.supportsKeySize(genInfo, size))
+                            .toList();
                     return new ProviderCapabilities.AlgorithmValidationResult(
                             false, config.providerId(), resolvedKeyAlg, resolvedKeySize, signatureAlgorithm,
                             genMechName, caps.supportedSignatureAlgorithms().getOrDefault(resolvedKeyAlg, List.of()),
-                            "Key size " + resolvedKeySize + " bits for " + resolvedKeyAlg
+                            "Key size " + resolvedKeySize + " for " + resolvedKeyAlg
                                     + " is NOT supported on HSM device '" + config.providerId()
                                     + "' (supported: " + allowed + ")");
                 }
@@ -334,14 +337,34 @@ public final class Pkcs11Provider implements AutoCloseable {
                 }
                 return objectStore.readPublicKey(session, cleanLabel, config.providerId());
             });
-            String existingKeyType = X9ObjectIdentifiers.id_ecPublicKey.equals(spki.getAlgorithm().getAlgorithm())
-                    ? "EC" : "RSA";
-            resolvedSigAlg = resolveAndVerifyCsrSignatureAlgorithm(existingKeyType, signatureAlgorithm);
+            var spkiOid = spki.getAlgorithm().getAlgorithm();
+            String existingKeyType;
+            String defaultExistingSig = signatureAlgorithm;
+            if (org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_ml_dsa_44.equals(spkiOid)) {
+                existingKeyType = "ML-DSA";
+                if (defaultExistingSig == null || defaultExistingSig.isBlank()) defaultExistingSig = "ML-DSA-44";
+            } else if (org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_ml_dsa_65.equals(spkiOid)) {
+                existingKeyType = "ML-DSA";
+                if (defaultExistingSig == null || defaultExistingSig.isBlank()) defaultExistingSig = "ML-DSA-65";
+            } else if (org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_ml_dsa_87.equals(spkiOid)) {
+                existingKeyType = "ML-DSA";
+                if (defaultExistingSig == null || defaultExistingSig.isBlank()) defaultExistingSig = "ML-DSA-87";
+            } else if (X9ObjectIdentifiers.id_ecPublicKey.equals(spkiOid)) {
+                existingKeyType = "EC";
+            } else {
+                existingKeyType = "RSA";
+            }
+            resolvedSigAlg = resolveAndVerifyCsrSignatureAlgorithm(existingKeyType, defaultExistingSig);
         } else {
             KeyPairStrategy strategy = keyPairStrategies.resolve(keyAlgorithm);
             assertKeyPairSupported(strategy, keySize);
+            // For ML-DSA, auto-match the exact parameter set variant (ML-DSA-44/65/87) when signatureAlgorithm is blank
+            String effectiveSig = signatureAlgorithm;
+            if ((effectiveSig == null || effectiveSig.isBlank()) && "ML-DSA".equals(strategy.keyAlgorithmName())) {
+                effectiveSig = "ML-DSA-" + keySize;
+            }
             // Validate CSR signing algorithm BEFORE generating the keypair so we never leave an orphan key
-            resolvedSigAlg = resolveAndVerifyCsrSignatureAlgorithm(strategy.keyAlgorithmName(), signatureAlgorithm);
+            resolvedSigAlg = resolveAndVerifyCsrSignatureAlgorithm(strategy.keyAlgorithmName(), effectiveSig);
             spki = generateKeyPair(cleanLabel, strategy.keyAlgorithmName(), keySize);
         }
 
@@ -492,10 +515,12 @@ public final class Pkcs11Provider implements AutoCloseable {
                     "Key algorithm '" + strategy.keyAlgorithmName() + "' is not supported by HSM provider '"
                             + config.providerId() + "' (slot " + slotId + " lacks " + mechName + ")");
         }
-        if (!strategy.supportedKeySizes().contains(keySize) || !info.supportsKeySize(keySize)) {
-            List<Integer> allowed = strategy.supportedKeySizes().stream().filter(info::supportsKeySize).toList();
+        if (!strategy.supportedKeySizes().contains(keySize) || !strategy.supportsKeySize(info, keySize)) {
+            List<Integer> allowed = strategy.supportedKeySizes().stream()
+                    .filter(size -> strategy.supportsKeySize(info, size))
+                    .toList();
             throw new IllegalArgumentException(
-                    "Key size " + keySize + " bits for " + strategy.keyAlgorithmName()
+                    "Key size " + keySize + " for " + strategy.keyAlgorithmName()
                             + " is not supported by HSM provider '" + config.providerId()
                             + "' (supported: " + allowed + ")");
         }

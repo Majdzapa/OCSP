@@ -10,7 +10,8 @@ public final class KeyPairStrategies {
 
     private final CopyOnWriteArrayList<KeyPairStrategy> strategies = new CopyOnWriteArrayList<>(List.of(
             new EcKeyPairStrategy(),
-            new RsaKeyPairStrategy()
+            new RsaKeyPairStrategy(),
+            new MlDsaKeyPairStrategy()
     ));
 
     public void register(KeyPairStrategy strategy) {
