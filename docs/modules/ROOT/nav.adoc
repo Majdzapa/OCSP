@@ -24,5 +24,8 @@
 ** xref:deployment-docker.adoc[Docker Deployment & Compose]
 ** xref:api-reference.adoc[REST & RFC 6960 API Reference]
 ** xref:verification-testing.adoc[Verification & Test Suites]
+* Feature Guides & Roadmap
+** xref:feature-thales-luna-hsm.adoc[Thales / SafeNet Luna HSM Integration]
+** xref:feature-pqc-implementation.adoc[Post-Quantum Cryptography (PQC) Plan]
 * Architecture Decision Records
 ** xref:adrs.adoc[ADR Index & Summaries]

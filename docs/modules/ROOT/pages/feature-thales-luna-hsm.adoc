@@ -1,0 +1,92 @@
+= Feature Guide: Thales / SafeNet Luna HSM Integration
+:toc: left
+:toclevels: 3
+
+[NOTE]
+====
+*Code Changes Required:* *None.* The OCSP Responder's `Pkcs11ModuleRegistry` and database-driven `CryptoProvider` / `CryptoDevice` architecture already support running SoftHSM2, Utimaco CryptoServer R3, and Thales/SafeNet Luna simultaneously in the same JVM.
+====
+
+== 1. Architecture Fit
+
+* *Multi-Library Reference-Counted Registry* (`Pkcs11ModuleRegistry.java`): loads each vendor `.so`/`.dll` independently by canonical path (`C_Initialize(CKF_OS_LOCKING_OK)` once per library).
+* *Database-Driven Providers & Pattern 2 Zero-PIN Activation* (`DatabaseCryptoProviderLoader.java`, `Pkcs11jDeviceAdapterFactory.java`): `hsm.mode=DATABASE` (alias `PKCS11J`) loads providers (`wrapper_type=PKCS11J`) and partitions from SQL in `LOCKED` state.
+* *Allowlist Guard* (`LibraryPathAllowlist.java`): `/usr/safenet` is already allowlisted in `HsmProperties.java`, `application.yml`, `application-dev.yml`, and `docker-compose.yml`.
+
+== 2. Prerequisites
+
+[cols="1,2,2", options="header"]
+|===
+| Item | Linux / Docker | Windows (Local)
+
+| PKCS#11 Library
+| `/usr/safenet/lunaclient/lib/libCryptoki2_64.so`
+| `C:\Program Files\SafeNet\LunaClient\cryptoki.dll`
+
+| Client Config
+| `/usr/safenet/lunaclient/etc/Chrystoki.conf`
+| `C:\Program Files\SafeNet\LunaClient\crystoki.ini`
+
+| Environment Variable
+| `ChrystokiConfigurationPath=/usr/safenet/lunaclient/etc` (directory, not file)
+| Auto-discovered or `ChrystokiConfigurationPath=C:\Program Files\SafeNet\LunaClient`
+
+| Partition Role
+| Crypto Officer (CO) PIN for key generation; Crypto User (CU) PIN for signing only
+| Same
+|===
+
+== 3. Step-by-Step Setup
+
+=== Step 1: Pair NTLS / STC Trust
+Run `vtl createCert`, exchange certificates with the Luna appliance (`vtl addServer`, `client register`, `client assignPartition`), and confirm slot visibility with `vtl verify` and `lunacm -c "slot list"`.
+
+=== Step 2: Configure Allowlist & Runtime
+
+* *Local (`application-local.yml`):* Add `/usr/safenet` (Linux) or `C:/Program Files/SafeNet` (Windows) to `hsm.allowed-library-dirs`. Leave `libraryWrapperPath` blank on providers so all vendors share the single JVM JNI wrapper.
+* *Docker (`docker-compose.luna.yml` overlay):*
++
+[source,yaml]
+----
+services:
+  ocsp-responder:
+    # platform: linux/amd64  # Uncomment on Apple Silicon Macs
+    hostname: ocsp-responder
+    environment:
+      ChrystokiConfigurationPath: /usr/safenet/lunaclient/etc
+    volumes:
+      - ./ocsp-responder/src/main/resources/luna/lib:/usr/safenet/lunaclient/lib:ro
+      - ./ocsp-responder/src/main/resources/luna/etc:/usr/safenet/lunaclient/etc:ro
+      - ./ocsp-responder/src/main/resources/luna/cert:/usr/safenet/lunaclient/cert:ro
+----
++
+Ensure all cert/library paths inside `Chrystoki.conf` match the container mount paths (`/usr/safenet/lunaclient/...`).
+
+=== Step 3: Register the Luna Provider
+In *Admin Console → HSM Devices & Slots → PKCS#11 Providers → New Provider* (or `POST /api/v1/admin/crypto-providers`):
+
+[source,json]
+----
+{
+  "code": "luna",
+  "name": "Thales SafeNet Luna HSM",
+  "wrapperType": "PKCS11J",
+  "libraryPath": "/usr/safenet/lunaclient/lib/libCryptoki2_64.so",
+  "libraryWrapperPath": "",
+  "enabled": true
+}
+----
+
+=== Step 4: Discover Slots & Register Partition
+1. Click *Discover Slots* (`GET /api/v1/admin/crypto-providers/{id}/slots`).
+2. Click *Register Device* (`POST /api/v1/admin/crypto-devices`) with `deviceId: "luna-ocsp-primary"`, discovered `tokenLabel` & `slotId`, and `poolSize: 4` (within the partition's concurrent session limit).
+
+=== Step 5: Unlock Device at Runtime
+Click *Activate* (`POST /api/v1/admin/crypto-devices/luna-ocsp-primary/activate`) and supply the partition CO/CU PIN. The PIN is used once for `C_Login` and immediately wiped from RAM.
+
+=== Step 6: Bind OCSP Signer & Verify
+Verify live mechanisms via `GET /api/v1/admin/signing-certificates/providers/luna-ocsp-primary/capabilities`, create/bind an OCSP Signer, upload the CA-signed certificate (`id-kp-OCSPSigning` + `id-pkix-ocsp-nocheck`), activate it, and verify with `openssl ocsp`.
+
+== 4. Full Markdown Reference
+See `docs/features/thales-luna-hsm-integration.md` in the repository for the complete troubleshooting matrix, Kubernetes deployment pattern, and validation checklist.
+

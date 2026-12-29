@@ -19,5 +19,6 @@
 | [security-audit/](./security-audit/) | Authentication & Public/Private URL security audit PDFs, Keycloak/Spring Security guide, OWASP findings, remediation plan, 6 auth `.mmd` diagrams, and security ADRs |
 | [rfc6960-assessment/](./rfc6960-assessment/) | Standalone [Incert-OCSP-RFC6960-Compliance-Audit-v2.pdf](./rfc6960-assessment/Incert-OCSP-RFC6960-Compliance-Audit-v2.pdf) |
 | [adr/](./adr/) | Original Architecture Decision Records (`ADR-001` – `ADR-011`) |
+| [features/](./features/) | Feature Guides & Implementation Plans: [Thales / SafeNet Luna HSM](./features/thales-luna-hsm-integration.md) and [Post-Quantum Cryptography (PQC)](./features/pqc-ocsp-implementation-plan.md) |
 | [modules/ROOT/pages/](./modules/ROOT/pages/) | Antora documentation source |
 | [functional-documentation/](./functional-documentation/) & [solution-architecture/](./solution-architecture/) | Historical v1.0 functional & commercial docs (superseded by v3.0 master reference above) |

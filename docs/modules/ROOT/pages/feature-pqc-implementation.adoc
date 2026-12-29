@@ -1,0 +1,54 @@
+= Feature Plan: Post-Quantum Cryptography (PQC) for OCSP
+:toc: left
+:toclevels: 3
+
+== 1. Objective & Standards
+
+Add quantum-resistant OCSP response signing (`BasicOCSPResponse`) and CSR generation using:
+
+* *NIST FIPS 204 — ML-DSA* (`ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`, OIDs `2.16.840.1.101.3.4.3.17–19`) — *Recommended Phase 1 target*.
+* *NIST FIPS 205 — SLH-DSA* (`SLH-DSA-SHA2-*`) — hash-based backup for low-TPS signers.
+* *RFC 9881* (ML-DSA in X.509/PKIX) & *OASIS PKCS#11 v3.2*.
+* *IETF LAMPS Composite Signatures* — Phase 2 hybrid option.
+
+== 2. Current Codebase Gap Analysis
+
+[cols="1,2,3", options="header"]
+|===
+| Layer | Current State | Required Change
+
+| BouncyCastle (`pom.xml:26`)
+| `1.78.1`
+| Upgrade to `1.80+` / `1.81+` for final NIST ML-DSA / SLH-DSA OIDs and `DefaultSignatureAlgorithmIdentifierFinder`.
+
+| `ipkcs11wrapper` (`pom.xml:117`)
+| `1.0.9`
+| Upgrade to PKCS#11 v3.2-capable release (`CKA_PARAMETER_SET`, `CKM_ML_DSA`, `CK_SIGN_ADDITIONAL_CONTEXT`).
+
+| `Pkcs11Constants` & `Pkcs11Mechanism`
+| RSA & ECDSA only
+| Add `CKK_ML_DSA`, `CKA_PARAMETER_SET`, `CKP_ML_DSA_44/65/87`, `CKM_ML_DSA_KEY_PAIR_GEN`, `CKM_ML_DSA`, and optional `CK_SIGN_ADDITIONAL_CONTEXT`.
+
+| Strategy Registries (`KeyPairStrategies`, `SignatureStrategies`)
+| `Rsa*`, `Ec*` strategies
+| Add `MlDsaKeyPairStrategy` and `MlDsaSignatureStrategy` (pure full-message sign inside HSM — *no JVM pre-hashing*).
+
+| `Pkcs11ObjectStore`
+| Decodes only RSA & EC SPKI
+| Decode `CKK_ML_DSA` (`CKA_PARAMETER_SET` + `CKA_VALUE`) into `SubjectPublicKeyInfo` with absent algorithm parameters (no `DERNull`).
+
+| `ocsp-console` UI
+| Static algorithm lists
+| Drive algorithm/parameter-set selectors from live `GET /api/v1/admin/signing-certificates/providers/{id}/capabilities`.
+|===
+
+== 3. Implementation Phases
+
+1. *Phase 1 — Dependency Upgrades:* Upgrade BouncyCastle to `1.80+` and `ipkcs11wrapper` to PKCS#11 v3.2; verify 153/153 existing tests pass.
+2. *Phase 2 — PKCS#11 v3.2 Engine:* Add constants, `MlDsaKeyPairStrategy`, `MlDsaSignatureStrategy`, `Pkcs11ObjectStore` SPKI decoding, and `Pkcs11ContentSigner` RFC 9881 verification.
+3. *Phase 3 — Multi-CA Coexistence & Sizing:* Run Classical CAs (RSA/ECDSA) and PQC CAs (ML-DSA-65) in parallel via `OcspSignerSelector`; verify reverse-proxy buffers for 6–12 KB `BasicOCSPResponse` payloads.
+4. *Phase 4 — Console UI & Testing:* Expose dynamic PQC capabilities in `ocsp-console`; validate end-to-end with Kryoptic (PKCS#11 v3.2 software token) or Utimaco Quantum Protect / Thales Luna PQC firmware and OpenSSL 3.5+ `openssl ocsp`.
+
+== 4. Full Markdown Reference
+See `docs/features/pqc-ocsp-implementation-plan.md` in the repository for detailed PKCS#11 attribute templates, payload sizing, vendor readiness, and test plans.
+
