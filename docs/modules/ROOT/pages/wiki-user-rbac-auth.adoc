@@ -1,0 +1,55 @@
+= Project Wiki: User Architecture, RBAC & Authentication
+:navtitle: Users, RBAC & Authentication
+
+== 1. Actors & Roles
+
+* **External OCSP Client / Relying Party**: Anonymous access to `/ocsp`, `/ocsp/health`, `/api/v1/client/**` (default responder URL only).
+* **`ROLE_AUDITOR`** (`/ocsp-auditors`): Read-only oversight of dashboard, revocations, inbox, reconciliation, signers, HSM devices, and trusted CAs.
+* **`ROLE_AGENT` / `ROLE_OPERATOR`** (`/ocsp-agents`, `/ocsp-operators`): Replay reconciliation, create/edit signers, generate HSM CSRs, stage imported certs, run validity checks and renewal CSRs.
+* **`ROLE_ADMIN`** (`/ocsp-administrators`): Full governance — HSM provider/device/slot management, Pattern 2 runtime PIN unlock/lock, signer/key activation/deactivation/deletion, Trusted CA hot-reload, user & mTLS cert admin, SSRF-guarded custom OCSP client URLs.
+* **External KMS / Issuing CA**: AMQPS mTLS (`CN=rabbitmq-client`) event publisher and out-of-band CSR signer.
+
+== 2. Complete 19-Permission × Role Matrix
+
+Authoritatively enforced via `@EnableMethodSecurity` and `OcspPermissionEvaluator` (`SecurityConfig.java:43,58-63`, `SecurityPermissions.java:10-83`).
+
+[cols="1,3,1,2,1,4",options="header"]
+|===
+|# |Permission |`ROLE_ADMIN` |`ROLE_AGENT` / `OPERATOR` |`ROLE_AUDITOR` |Capabilities
+|1 |`DASHBOARD_READ` |Allow |Allow |Allow |Dashboard stats & subsystem health
+|2 |`REVOCATION_READ` |Allow |Allow |Allow |Paginated revocation feed
+|3 |`INBOX_READ` |Allow |Allow |Allow |Replicated certs, inbox audit log, stats, reconciliation verify
+|4 |`INBOX_REPLAY` |Allow |Allow |Deny |Trigger RabbitMQ `REPLAY_EVENTS` command
+|5 |`CERT_CHECK_READ` |Allow |Allow |Allow |Direct DB lookup (`/cert-check/{serialHex}`)
+|6 |`SIGNING_CERT_READ` |Allow |Allow |Allow |Read signers, keys, CSRs (`generateIfMissing=false`), certs, HSM capabilities, validity
+|7 |`SIGNING_CERT_CREATE_CSR` |Allow |Allow |Deny |Create/edit signers, link/unlink tokens, generate HSM keypair & PKCS#10 CSR
+|8 |`SIGNING_CERT_IMPORT` |Allow |Allow (stage only) |Deny |Import CA-signed cert (`activateImmediately=true` requires `ROLE_ADMIN`)
+|9 |`SIGNING_CERT_ACTIVATE` |Allow |Deny |Deny |Activate signer, key, or signing certificate
+|10 |`SIGNING_CERT_DEACTIVATE` |Allow |Deny |Deny |Deactivate signer/key/cert (`THIS_NODE` or `ALL_NODES`)
+|11 |`SIGNING_CERT_DELETE` |Allow |Deny |Deny |Delete inactive signer, key, or signing certificate
+|12 |`SIGNING_CERT_VALIDITY_CHECK` |Allow |Allow |Deny |Run immediate validity check
+|13 |`SIGNING_CERT_RENEW` |Allow |Allow |Deny |Generate renewal CSR
+|14 |`CRYPTO_DEVICE_READ` |Allow |Allow |Allow |List providers, allowlist dirs, live slots, devices
+|15 |`CRYPTO_DEVICE_MANAGE` |Allow |Deny |Deny |CRUD providers/devices, init tokens/Vslots, runtime PIN unlock/lock, sync keys
+|16 |`TRUSTED_CA_READ` |Allow |Allow |Allow |List Trusted CAs
+|17 |`TRUSTED_CA_MANAGE` |Allow |Deny |Deny |Import, toggle, delete Trusted CAs (hot-reload Tomcat truststore)
+|18 |`USER_READ` |Allow |Deny |Deny |Reserved (user endpoints require `USER_MANAGE`)
+|19 |`USER_MANAGE` |Allow |Deny |Deny |User CRUD, password reset, soft-delete/GDPR anonymize, user mTLS cert bindings
+|===
+
+== 3. Three Ordered Stateless `SecurityFilterChain`s
+
+Configured in `SecurityConfig.java:153-244` (`SessionCreationPolicy.STATELESS`, CSRF disabled, HTTP Basic disabled, `StrictHttpFirewall` allowing `%2F` and `%` for RFC 6960 Appendix A.1.1 GET):
+
+. **`@Order(1) ocspProtocolFilterChain`**: `/ocsp`, `/ocsp/**`, `/actuator/health`, `/actuator/info` (+ `/actuator/prometheus` when port isolation disabled) → `permitAll()`.
+. **`@Order(2) authBoundaryFilterChain`**: `/api/v1/auth/**` → `permitAll()` with security headers and active auth filters attached so `/me` and `/login` validate presented credentials.
+. **`@Order(3) adminAndAppFilterChain`**: Catch-all with strict CSP; permits `/`, `/console/**`, `/docs/**`, `/api/v1/client/**`; requires `authenticated()` for `/api/v1/admin/**`, Swagger/OpenAPI, and `anyRequest()`.
+
+== 4. Authentication Modes & Sequence Diagram
+
+* **`KEYCLOAK` Mode** (`keycloak/realm-export.json`): Public PKCE (`S256`) client `ocsp-console` with `groups` and `aud: "ocsp-responder"` mappers; `NimbusJwtDecoder` validates JWKS signature, `iss`, `aud`, `exp`/`nbf`.
+* **`SELF_MANAGEMENT` Mode**: `AdminUserInitializer` seeds roles & admin; `POST /api/v1/auth/login` verifies BCrypt and issues 8h HS256 JWT (`LocalJwtTokenService.java:26-138`).
+* **mTLS Client Certificate**: Tomcat `:8443` (`WANT`) + `ClientCertificateAuthFilter` + `UserCertificateService`. In `KEYCLOAK` mode, `/login/mtls` authenticates natively without issuing an unusable local HS256 JWT (`AuthenticationService.java:100-115`).
+
+image::diagrams/05-auth-flows-sequence.svg[Authentication Flows Sequence Diagram,width=100%]
+

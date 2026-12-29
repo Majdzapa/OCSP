@@ -1,0 +1,35 @@
+sequenceDiagram
+    autonumber
+    participant KMS as [CA] KMS Outbox
+    participant RMQ as [API] RabbitMQ (AMQPS mTLS :5671)
+    participant CONS as [API] CertificateStatusConsumerService
+    participant RECON as [API] OutboxReconciliationService
+    participant DB as [Database] inbox_event / revocation_status / manifest_state
+    participant NODE2 as [API] Sibling OCSP Node
+
+    Note over KMS,DB: UC-24: Atomic Idempotent Event Ingestion
+    KMS->>RMQ: Publish CertificateStatusEvent (incert.certificate.status.v1)
+    RMQ->>CONS: Deliver message (deliveryTag, messageId)
+    CONS->>DB: TX: Check inbox_event by eventId (DUPLICATE?)
+    alt New or previously FAILED event
+        CONS->>DB: Insert inbox_event (RECEIVED) + sequence-checked upsert revocation_status
+        CONS->>DB: Update inbox_event -> PROCESSED (or SKIPPED if stale sequence)
+    else Processing exception
+        CONS->>DB: REQUIRES_NEW: record inbox_event FAILED + errorMessage
+        CONS-->>RMQ: Reject -> 3x exponential retry -> ocsp.certificate.status.dlq
+    end
+
+    Note over KMS,DB: UC-27 / UC-28: Zero-REST Outbox<->Inbox Reconciliation & Auto-Replay
+    KMS->>RMQ: Publish OutboxManifestEvent (incert.reconciliation.manifest.v1)
+    RMQ->>RECON: onOutboxManifest(event)
+    RECON->>DB: Persist singleton reconciliation_manifest_state (id=1)
+    RECON->>DB: Compare manifest vs inbox_event & revocation_status
+    opt Discrepancies found & 15s cooldown elapsed
+        RECON->>RMQ: Publish REPLAY_EVENTS (incert.reconciliation.request.v1)
+        RMQ->>KMS: Deliver replay command -> KMS re-emits missing/stale events
+    end
+
+    Note over RMQ,NODE2: UC-29: Cluster Control Fanout
+    RMQ->>NODE2: ocsp.cluster.control (SIGNER_SYNC / TOKEN_DEACTIVATE)
+    NODE2->>NODE2: Reload active signers or lock target HSM token locally
+

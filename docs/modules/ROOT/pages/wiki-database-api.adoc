@@ -1,0 +1,47 @@
+= Project Wiki: Database Architecture & Complete REST API Reference
+:navtitle: Database & API Reference
+
+== 1. Dual-Vendor Flyway Database Architecture
+
+Flyway resolves `classpath:db/migration/{vendor}` (`application.yml:59-64`) to:
+
+* **MariaDB 10.11**: `ocsp-responder/src/main/resources/db/migration/mariadb/V1__baseline_schema.sql` + `V2__seed_data.sql`
+* **PostgreSQL 16**: `ocsp-responder/src/main/resources/db/migration/postgresql/V1__baseline_schema.sql` + `V2__seed_data.sql`
+
+image::diagrams/08-database-er-diagram.svg[Complete 17-Table Entity-Relationship Diagram,width=100%]
+
+== 2. Complete Table Inventory (17 Tables)
+
+[cols="1,2,2,2,5",options="header"]
+|===
+|# |Table |Entity / Status |PK |Purpose & Key Constraints
+|1 |`revocation_status` |`RevocationStatus` |`id` |Certificate status store; UQ `(issuer_name_hash, issuer_key_hash, serial_number)`, UQ `source_event_id`, SHA-1 & SHA-256 hashes, monotonic `sequence`.
+|2 |`inbox_event` |`InboxEvent` |`event_id` |Transactional RabbitMQ idempotency & audit log (`RECEIVED`, `PROCESSED`, `DUPLICATE`, `SKIPPED`, `FAILED`).
+|3 |`reconciliation_manifest_state` |`ReconciliationManifestState` |`id` (=1) |Cluster-shared singleton holding latest KMS Outbox manifest counts and JSON.
+|4 |`signing_certificates` |`SigningCertificate` |`id` |Active/inactive signing certificate registry (`alias` UQ, `provider_id`, `key_label`, `certificate_pem`).
+|5 |`crypto_providers` |`CryptoProviderEntity` |`id` |PKCS#11 vendor libraries (`softhsm2`, `p11kit-hsm2`, Utimaco).
+|6 |`crypto_devices` |`CryptoDeviceEntity` |`id` |Zero-PIN HSM slot/token definitions (`device_id` UQ, FK `provider_id`).
+|7 |`ocsp_signers` |`OcspSignerEntity` |`id` |First-class OCSP Signer aggregate (`code` UQ, `status`, `subject_dn`, `key_id`, `active`).
+|8 |`ocsp_signer_tokens` |`OcspSignerTokenEntity` |`id` |Ordered M:N binding between `ocsp_signers` and `crypto_devices`.
+|9 |`ocsp_keys` |`OcspKeyEntity` |`id` |Persisted HSM key metadata (`key_label` UQ, `public_key_pem`, `csr_pem`, `certificate_pem`, `active`).
+|10 |`users` |`UserEntity` |`id` |Local & mTLS users (`username` UQ, `password_hash`, `deleted_at`).
+|11 |`roles` |`RoleEntity` |`id` |RBAC roles (`ROLE_ADMIN`, `ROLE_AGENT`, `ROLE_AUDITOR`).
+|12 |`user_roles` |`@JoinTable` |`(user_id, role_id)` |M:N user-to-role mapping (`ON DELETE CASCADE`).
+|13 |`user_certificates` |`UserCertificateEntity` |`id` |User X.509 mTLS certs (FK `user_id`, `fingerprint_sha256` UQ, `certificate_pem` `TEXT`).
+|14 |`trusted_cas` |`TrustedCaEntity` |`id` |Hot-reloaded mTLS trust anchors (`alias` UQ, `fingerprint_sha256` UQ, `certificate_pem` `TEXT`).
+|15 |`cert_event_audit` |_(Unmapped Legacy)_ |`event_id` |Legacy audit table in `V1` with zero Java references.
+|16 |`ocsp_signing_cert` |_(Unmapped Legacy)_ |`id` |Legacy signing cert table in `V1` with zero Java references.
+|17 |`identity_outbox` |_(Unmapped Legacy)_ |`id` |Legacy Keycloak user-sync outbox table in `V1` with zero Java references.
+|===
+
+== 3. REST & OCSP API Summary (79 Endpoints)
+
+* **Public OCSP & Client (6)**: `POST /ocsp`, `GET /ocsp/health`, `GET /ocsp/**`, `POST /api/v1/client/check`, `GET /api/v1/client/info`, `GET /api/v1/client/presets`.
+* **Authentication (4)**: `GET /api/v1/auth/config`, `GET /api/v1/auth/me`, `POST /api/v1/auth/login`, `POST /api/v1/auth/login/mtls`.
+* **Dashboard, Status, Inbox & Reconciliation (9)**: `GET /api/v1/admin/dashboard{/stats}`, `GET /api/v1/admin/health`, `GET /api/v1/admin/cert-check/{serialHex}`, `GET /api/v1/admin/revocations`, `GET /api/v1/admin/certificates`, `GET /api/v1/admin/inbox`, `GET /api/v1/admin/inbox/stats`, `GET /api/v1/admin/reconciliation/verify`, `POST /api/v1/admin/reconciliation/replay`.
+* **HSM Providers & Devices (14)**: CRUD `/api/v1/admin/crypto-providers`, `/allowed-dirs`, `/{id}/slots`, `/{id}/tokens/initialize`; CRUD `/api/v1/admin/crypto-devices`, `/{deviceId}/activate`, `/{deviceId}/deactivate`, `/{deviceId}/sync-keys`.
+* **OCSP Signers & Signing Certificates (32)**: CRUD `/api/v1/admin/signers`, `/keys`, `/{id}/csr`, `/{id}/cert`, `/{id}/tokens/{deviceId}`, `/{id}/keys/{keyId}/{cert,activate,deactivate}`, `/{id}/{activate,deactivate}`; CRUD `/api/v1/admin/signing-certificates`, `/active`, `/{id}/{activate,deactivate}`, `/hsm-info`, `/providers`, `/providers/{id}/capabilities`, `/check-algorithm`, `/csr`, `/validity`, `/validity/check`, `/{id}/renew-request`.
+* **Users & Trusted CAs (14)**: CRUD `/api/v1/admin/users`, `/roles`, `/{id}/enabled`, `/{id}/reset-password`, `/{id}/certificates`; CRUD `/api/v1/admin/trusted-cas`, `/{id}/enabled`.
+
+For the full parameter, DTO, error code, and line-number table of all 79 endpoints, see the generated PDF `docs/wiki/Incert_OCSP_Project_Wiki_and_Blueprint.pdf` (Section 9).
+

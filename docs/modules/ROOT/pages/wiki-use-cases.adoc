@@ -1,0 +1,66 @@
+= Project Wiki: Complete Use Case Catalog (UC-01 to UC-33)
+:navtitle: Use Case Catalog (UC-01–UC-33)
+
+== 1. Group 1 — OCSP Protocol & Verification (UC-01 to UC-05)
+
+image::diagrams/09-uc-ocsp-protocol-seq.svg[OCSP Protocol Sequence Diagram,width=100%]
+
+* **UC-01 — Query Certificate Status via OCSP POST**: `POST /ocsp` (`OcspResponderController:48`, `OcspResponderService:185-381`). Validates DER `<=10KB`, 1–10 same-CA CertIDs, critical extensions, RFC 9654 nonce (`1..128B`), runs Best-Match Signer, signs fresh `BasicOCSPResponse`.
+* **UC-02 — Query Certificate Status via OCSP GET**: `GET /ocsp/{base64-der}` (`OcspResponderController:84-159`). RFC 6960 Appendix A.1.1 Base64/Base64URL percent-decoding with traversal guard.
+* **UC-03 — Check OCSP Responder LB Readiness**: `GET /ocsp/health` (`OcspResponderService:100-182`). Returns `200` when active cert is non-expired and >=1 HSM is unlocked, else `503`.
+* **UC-04 — Interactive OCSP Verification & Diagnostics**: `POST /api/v1/client/check` (`OcspClientController:41-103`, `OcspClientService:170-854`). Single/multi-CertID tester with 32B RFC 9654 nonce, SSRF IP guard, UNKNOWN diagnostics, and OpenSSL CLI command generator.
+* **UC-05 — Direct DB Certificate Status Lookup**: `GET /api/v1/admin/cert-check/{serialHex}` (`CertCheckController:53-103`).
+
+== 2. Group 2 — Authentication, Identity & Trust (UC-06 to UC-11)
+
+image::diagrams/10-uc-auth-trust-seq.svg[User Administration and Trusted CA Hot-Reload Sequence Diagram,width=100%]
+
+* **UC-06 — Keycloak OIDC Login (PKCE S256 + state)**: `LoginPage.js:66-171`, `SecurityConfig.java:88-120`.
+* **UC-07 — Self-Managed Credential Login (BCrypt + HS256 JWT)**: `AuthController:69-91`, `LocalJwtTokenService:26-138`.
+* **UC-08 — mTLS Client Certificate Login**: `ClientCertificateAuthFilter:30-65`, `UserCertificateService:107-131`, `AuthenticationService:100-115`.
+* **UC-09 — Manage Local Users & Roles**: `UserManagementController:75-210` (`409` in `KEYCLOAK` mode; last-admin/self-lockout protection; soft-delete & GDPR anonymization).
+* **UC-10 — Assign & Revoke User mTLS Certificates**: `UserManagementController:155-190`.
+* **UC-11 — Manage Trusted CAs & Hot-Reload mTLS Truststore**: `TrustedCaController:36-77`, `TomcatNativeMtlsConfig:69-82`.
+
+== 3. Group 3 — HSM Providers, Devices & Slots (UC-12 to UC-17)
+
+image::diagrams/11-uc-hsm-devices-seq.svg[HSM Providers Devices and Runtime Unlock Sequence Diagram,width=100%]
+
+* **UC-12 — Register & Manage PKCS#11 Crypto Providers**: `CryptoDeviceController:42-125`, `LibraryPathAllowlist:18-192`.
+* **UC-13 — Discover Live HSM Slots & Initialize Token / Vslot**: `CryptoDeviceController:56-90`, `Pkcs11Engine:210-350`.
+* **UC-14 — Register & Configure HSM Crypto Devices**: `CryptoDeviceController:134-170` (zero PIN stored; starts `LOCKED`).
+* **UC-15 — Runtime Unlock & Scoped Lock (`THIS_NODE` / `ALL_NODES`)**: `CryptoDeviceController:177-202`, `Pkcs11jCryptoProviderAdapter:90-220`.
+* **UC-16 — Sync Pre-Existing HSM Keys**: `POST /api/v1/admin/crypto-devices/{deviceId}/sync-keys` (API-only).
+* **UC-17 — Introspect HSM Capabilities & Check Algorithm Support**: `SigningCertificateController:151-175`.
+
+== 4. Group 4 — OCSP Signers, Key Rollover & Expiry (UC-18 to UC-23)
+
+image::diagrams/12-uc-signer-rollover-seq.svg[OCSP Signer Creation CSR and Rollover Sequence Diagram,width=100%]
+
+* **UC-18 — Create, Update & Delete OCSP Signers & Token Bindings**: `OcspSignerController:42-102,186-206`, `SignerDetailPage.js`.
+* **UC-19 — Generate HSM Keypair & PKCS#10 CSR**: `POST /signers/{id}/csr` (and `GET .../csr?generateIfMissing=true`, gated by `SIGNING_CERT_CREATE_CSR`).
+* **UC-20 — Import CA-Signed OCSP Signing Certificate (0 HSM Calls)**: `POST /signers/{id}/cert`, `POST /signers/{id}/keys/{keyId}/cert`.
+* **UC-21 — Activate & Deactivate Signer / Signing Key (Zero-Downtime Rollover)**: `PUT .../activate`, `PUT .../deactivate?scope=ALL_NODES|THIS_NODE`.
+* **UC-22 — Delete Inactive Signer Key or Signing Certificate**: `DELETE .../keys/{keyId}`, `DELETE /signing-certificates/{id}`.
+* **UC-23 — Monitor Signing Certificate Expiry & Renew**: Daily cron (`00:00`, 3-day threshold) + `POST /signing-certificates/{id}/renew-request`.
+
+== 5. Group 5 — Revocation Ingestion, Inbox & Reconciliation (UC-24 to UC-29)
+
+image::diagrams/13-uc-inbox-reconciliation-seq.svg[RabbitMQ Inbox and Outbox Reconciliation Sequence Diagram,width=100%]
+
+* **UC-24 — Ingest Certificate Status Events from KMS**: Atomic TX `inbox_event` + monotonic `revocation_status` upsert, `REQUIRES_NEW` failure recording, 3× retry → DLQ.
+* **UC-25 — Browse Revocation Feed & Replicated Certificates**: `GET /revocations`, `GET /certificates`.
+* **UC-26 — Inspect Responder Inbox Audit Log & Stats**: `GET /inbox`, `GET /inbox/stats`.
+* **UC-27 — Automatic Outbox↔Inbox Manifest Reconciliation & Replay**: `OutboxReconciliationService` persists singleton manifest and auto-emits `REPLAY_EVENTS` (15s cooldown).
+* **UC-28 — Manual Reconciliation Verification & Replay Trigger**: `GET /reconciliation/verify`, `POST /reconciliation/replay`.
+* **UC-29 — Synchronize Cluster Nodes via Fanout Broadcast**: `ClusterControlBroadcaster` (`SIGNER_SYNC`, `TOKEN_DEACTIVATE`).
+
+== 6. Group 6 — Monitoring, Operations & Security Enforcement (UC-30 to UC-33)
+
+image::diagrams/14-uc-ops-monitoring-seq.svg[Monitoring Port Isolation and OTel Pipeline Sequence Diagram,width=100%]
+
+* **UC-30 — View Operations Dashboard & Live Telemetry**: `GET /api/v1/admin/dashboard/stats`, `DashboardPage.js`.
+* **UC-31 — Scrape Prometheus Metrics & View Distributed Traces**: OTLP/HTTP → OTel Collector (`spanmetrics`) → Jaeger & Prometheus.
+* **UC-32 — Enforce L4 Port Isolation & Production Secrets Guard**: `PortIsolationFilter`, `ProductionSecretsValidator`.
+* **UC-33 — Switch Console Theme (Light/Dark) & Access Portals**: Mantine `localStorageColorSchemeManager` (`ocsp-color-scheme`).
+

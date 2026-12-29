@@ -1,0 +1,44 @@
+= Project Wiki: HSM, Signer Lifecycle & Best-Match Signer Algorithm
+:navtitle: HSM, Signers & Best-Match Algorithm
+
+== 1. PKCS#11 Multi-HSM Architecture
+
+* **Engine**: `Pkcs11Engine` (`signing/pkcs11/Pkcs11Engine.java:22-357`) and `XiPkiPkcs11Library` (`org.xipki:ipkcs11wrapper:1.0.9`) with module reference counting (`C_Initialize` once, `C_Finalize` on last close).
+* **Allowlist Guard**: `LibraryPathAllowlist.java:18-192` restricts native `.so`/`.dll` loading to `hsm.allowed-library-dirs`.
+* **Session Pooling**: `Pkcs11SessionPool.java:20-226` manages bounded RO sessions (default `poolSize=4`), logs in once (`C_Login`), wipes `char[]` PINs in `finally`, and locks without silent re-login on `CKR_USER_NOT_LOGGED_IN`.
+* **Backends**: SoftHSM2 primary (`ocsp-hsm` shared volume `chmod 750`, UID `10001`), SoftHSM2 secondary (`ocsp-hsm-2` via `p11-kit server` Unix socket), and Utimaco CryptoServer R3 (`docker-compose.utimaco.yml`).
+
+== 2. Pattern 2 Zero-PIN Device & EJBCA Signer Rollover Lifecycles
+
+image::diagrams/06-hsm-signer-lifecycle-state.svg[HSM Device and Signer Lifecycle State Diagrams,width=100%]
+
+== 3. Best-Match Signer Selection Algorithm
+
+Implemented across `MultiProviderOcspSigner.selectSigner` (`MultiProviderOcspSigner.java:257-303`) and `CaSignerMatcher.selectBest` (`CaSignerMatcher.java:91-149`).
+
+=== 3.1 Scoring Table (`CaSignerMatcher.java:106-148`)
+
+[cols="2,1,4,1,1,1",options="header"]
+|===
+|Match Case |RFC 6960 |Exact Code Condition |Base |+ `preferred` |Final
+|Validity Gate |§4.2.2.2 |`now < notBefore \|\| now > notAfter` |Skipped |— |Excluded
+|Case 1 — Direct Issuing CA |§4.2.2.2 (1) |`digest(subjectPublicKeyBits) == reqIssuerKeyHash` AND `digest(subjectEncoded) == reqIssuerNameHash` |`4` |`+1` |`5` / `4`
+|Case 2a — Delegated (SHA-1 + AKI) |§2.6 / §4.2.2.2 (2) |`hasOcspSigningEku` AND `SHA-1` AND `AKI != null`: rejects if `AKI != reqIssuerKeyHash`; matches if `digest(issuerEncoded) == reqIssuerNameHash` |`3` |`+1` |`4` / `3`
+|Case 2b — Delegated (No AKI or SHA-256+) |§2.6 / §4.2.2.2 (2) |`hasOcspSigningEku` AND (`AKI == null` OR non-SHA-1): matches if `digest(issuerEncoded) == reqIssuerNameHash` |`1` |`+1` |`2` / `1`
+|===
+
+* **Tie-Break (`CaSignerMatcher.java:143`)**: Strict `score > bestScore` on list ordered `activatedAt DESC` (most recently activated wins ties).
+* **Two-Pass Unlock-Aware Fallback**: Pass 1 evaluates unlocked providers only; Pass 2 falls back to all registered signers so a locked matching signer returns `TRY_LATER (3)` instead of a false `UNAUTHORIZED (6)`.
+
+=== 3.2 Decision Flowchart
+
+image::diagrams/07-best-match-signer-flowchart.svg[Best-Match Signer Decision Flowchart,width=100%]
+
+=== 3.3 Worked Examples
+
+. **Direct CA vs Delegated (SHA-1)**: Direct CA (`preferred=true`) scores `5` vs Delegated+AKI (`preferred=true`) `4` → Direct CA wins.
+. **Multi-CA Isolation (CA-A vs CA-B)**: CA-B request scores `0` on CA-A signer and `3`/`4` on CA-B signer → routed to CA-B's HSM.
+. **SHA-256 CertID with Delegated Signer**: Matches Case 2b (`1`/`2`); `computeSha1IssuerHashes` supplies 20-byte SHA-1 fallback hashes for DB lookup.
+. **Primary HSM Locked**: Pass 1 fails over to secondary unlocked HSM; if all HSMs locked, Pass 2 triggers `DeviceLockedException` → `TRY_LATER (3)`.
+. **Tie-Break Edge Case (`4 == 4`)**: Newly activated `preferred` Delegated+AKI (`3+1=4`) ties older non-preferred Direct CA (`4+0=4`) and wins by `activatedAt DESC`.
+

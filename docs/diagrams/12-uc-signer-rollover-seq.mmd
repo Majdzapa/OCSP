@@ -1,0 +1,28 @@
+sequenceDiagram
+    autonumber
+    participant OP as [User] Agent / Admin
+    participant API as [API] OcspSigner / SigningCert Services
+    participant DB as [Database] ocsp_signers / ocsp_keys / signing_certificates
+    participant HSM as [HSM] Active PKCS11 Token
+    participant CA as [CA] External Issuing CA
+    participant MQ as [API] ClusterControlBroadcaster
+
+    Note over OP,CA: UC-18 & UC-19: Create Signer & Generate HSM Keypair + PKCS10 CSR
+    OP->>API: POST /api/v1/admin/signers (ordered token bindings)
+    API->>DB: Save OcspSignerEntity (DRAFT) + ocsp_signer_tokens
+    OP->>API: POST /api/v1/admin/signers/{id}/csr
+    API->>HSM: Generate RSA/EC keypair (C_GenerateKeyPair) & sign PKCS10 CSR
+    HSM-->>API: Public key + CSR PEM (private key never leaves HSM)
+    API->>DB: Save OcspKeyEntity (CSR_PENDING, public_key_pem, csr_pem)
+    API-->>OP: 201 SignerCsrResponse (CSR PEM)
+    OP->>CA: Submit CSR offline / via CA portal
+    CA-->>OP: CA-signed Delegated OCSP Cert (id-kp-OCSPSigning + id-pkix-ocsp-nocheck)
+
+    Note over OP,MQ: UC-20 & UC-21: Zero-HSM-Touch Cert Import & Zero-Downtime Key Rollover
+    OP->>API: POST /api/v1/admin/signers/{id}/keys/{keyId}/cert (works even if token LOCKED)
+    API->>API: Validate expiry, RFC 6960 §2.6 EKU/CA, SPKI == ocsp_keys.public_key_pem
+    API->>DB: Save SigningCertificate + mark OcspKey READY
+    OP->>API: PUT /api/v1/admin/signers/{id}/keys/{keyId}/activate (ROLE_ADMIN)
+    API->>DB: Activate new key/cert & supersede prior key on same signer+token
+    API->>MQ: AFTER_COMMIT -> reload MultiProviderOcspSigner + broadcast SIGNER_SYNC
+    API-->>OP: 200 SignerDto (ACTIVE)

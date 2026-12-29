@@ -1,0 +1,38 @@
+sequenceDiagram
+    autonumber
+    participant U as [User] Browser / Console
+    participant KC as [Keycloak] Keycloak 24 (incert)
+    participant API as [API] ocsp-responder (SecurityConfig)
+    participant DB as [Database] users / trusted_cas
+
+    rect rgb(245, 243, 255)
+        Note over U,API: Flow 1: KEYCLOAK Mode (OAuth 2.0 Authorization Code + PKCE S256 + state)
+        U->>API: GET /api/v1/auth/config
+        API-->>U: { authMode: "KEYCLOAK", keycloak: { authServerUrl, realm, clientId } }
+        U->>U: Generate 32B code_verifier, S256 code_challenge, 16B state (sessionStorage)
+        U->>KC: GET /realms/incert/protocol/openid-connect/auth (PKCE + state)
+        KC-->>U: Redirect /console/login?code=...&state=...
+        U->>U: Verify state === expectedState & strip URL query
+        U->>KC: POST /protocol/openid-connect/token (code + code_verifier)
+        KC-->>U: { access_token (aud=ocsp-responder, groups), id_token }
+        U->>API: POST /api/v1/auth/login (Authorization: Bearer access_token)
+        API->>KC: Fetch/Cache JWKS (/protocol/openid-connect/certs)
+        API->>API: Validate RS256 sig, iss, aud="ocsp-responder", extract roles/groups
+        API-->>U: 200 { authenticated: true, roles, authMode: "KEYCLOAK" }
+    end
+
+    rect rgb(236, 253, 245)
+        Note over U,DB: Flow 2: SELF_MANAGEMENT Mode (BCrypt + Local HS256 JWT)
+        U->>API: POST /api/v1/auth/login { username, password }
+        API->>DB: Load non-deleted UserEntity + roles
+        API->>API: Verify BCrypt password & sign HS256 JWT (8h exp, iss=incert-ocsp)
+        API-->>U: 200 { authenticated: true, accessToken, expiresIn: 28800 }
+    end
+
+    rect rgb(253, 244, 255)
+        Note over U,DB: Flow 3: mTLS Client Certificate (Tomcat :8443 WANT)
+        U->>API: TLS Handshake + Client X.509 Cert -> POST /api/v1/auth/login/mtls
+        API->>DB: Verify issuer in active trusted_cas & SHA-256 in user_certificates
+        API-->>U: 200 { authenticated: true, authType: "MTLS" (+ HS256 JWT if SELF_MANAGEMENT) }
+    end
+

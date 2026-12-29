@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    participant U as [User] Admin / Operator
+    participant UI as [API] OCSP Console SPA
+    participant AC as [API] Auth / User / TrustedCa Controllers
+    participant DB as [Database] users / trusted_cas
+    participant TC as [API] TomcatNativeMtlsConfig (:8443)
+
+    Note over U,DB: UC-09 / UC-10: Manage Local Users & mTLS Certificates
+    U->>UI: Create/Update/Delete User (SELF_MANAGEMENT) or Assign User X.509 Cert
+    UI->>AC: POST /api/v1/admin/users or POST /users/{id}/certificates
+    AC->>AC: Verify ROLE_ADMIN (USER_MANAGE) & last-admin/self-lockout guards
+    AC->>DB: Persist UserEntity or UserCertificateEntity (verified against active Trusted CA)
+    DB-->>AC: Saved entity
+    AC-->>UI: 201 / 200 DTO (409 Conflict for local user mutations in KEYCLOAK mode)
+
+    Note over U,TC: UC-11: Import/Toggle Trusted CA & Zero-Restart mTLS Hot-Reload
+    U->>UI: Import CA PEM (BasicConstraints CA:TRUE) or Toggle Enabled
+    UI->>AC: POST /api/v1/admin/trusted-cas or PUT /trusted-cas/{id}/enabled
+    AC->>DB: Save TrustedCaEntity
+    AC->>AC: TrustedCaService.reloadTrustStore() -> publish TrustedCasReloadedEvent
+    AC->>TC: EventListener rebuilds in-memory KeyStore + protocol.reloadSslHostConfigs()
+    TC-->>AC: Truststore reloaded with zero downtime
+    AC-->>UI: 201 / 200 TrustedCaDto
+

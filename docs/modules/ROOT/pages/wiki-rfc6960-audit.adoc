@@ -1,0 +1,38 @@
+= Project Wiki: RFC 6960 & RFC 9654 Compliance Audit
+:navtitle: RFC 6960 & 9654 Audit
+
+== 1. Verification Evidence & Compliance Verdict
+
+* **Backend Maven Suite (`mvn -f ocsp-responder/pom.xml test`)**: **153 / 153 tests PASSED** across 35 test classes (`0` failures, `0` errors, `0` skipped).
+* **Frontend Unit Tests (`node --test ocsp-console/tests/errorHandler.test.mjs`)**: **3 / 3 tests PASSED**.
+* **Live `openssl ocsp` Against Docker Stack**: `NOT VERIFIED` (Docker not running on audit host Mac).
+
+[IMPORTANT]
+====
+**Overall Verdict: PARTIAL (Full Compliance Not Declared)** — Core RFC 6960 signing, status, error, delegated signer authorization, and RFC 9654 nonce `MUST` requirements pass automated verification, but full compliance is not declared because: (1) HTTP caching headers (`RFC 6960 App. A.1.1 / RFC 5019`) are absent on `GET /ocsp/**`, (2) `optionalSignature` is not evaluated, and (3) live `openssl ocsp` interoperability against a running Docker stack is `NOT VERIFIED` on this host.
+====
+
+== 2. Normative Compliance Matrix
+
+[cols="1,3,1,1,3,2,3",options="header"]
+|===
+|RFC & Section |Requirement |Level |Status |Code Evidence |Test Evidence |Remediation / Fix
+|RFC 6960 §4.1.1 |Parse ASN.1 DER `OCSPRequest` (`tbsRequest`, `requestList`, `CertID`) |MUST |COMPLIANT |`OcspResponderService.java:234-240,362-372` |`OcspResponderServiceTest` (12 PASS) |None
+|RFC 6960 §4.1.1 |Multiple `CertID`s in `requestList` |MAY |PARTIAL |`OcspResponderService.java:258-285` (1–10 same-CA; mixed-CA → `UNAUTHORIZED`) |`OcspClientServiceTest` (PASS) |Document Same-CA rule or evaluate per-CertID
+|RFC 6960 §4.1.1 |`CertID` hash algorithms (SHA-1 & SHA-256/384/512) |MUST / SHOULD |COMPLIANT |`CaSignerMatcher.java:233-239`, `CertificateStatusService.java:61-99` |`OcspResponderServiceTest`, `CertificateStatusServiceTest` |Populate SHA-256 hashes on KMS write
+|RFC 6960 §4.1.2 |Reject unrecognized critical request / singleRequest extensions |MUST |COMPLIANT |`OcspResponderService.java:323-343` → `MALFORMED_REQUEST` |`OcspResponderServiceTest` (PASS) |None
+|RFC 6960 §4.1.2 |Verify `optionalSignature` / `requestorName` |MAY |NOT APPLICABLE |`ocspReq.isSigned()` not checked |None |Document unsigned-request scope
+|RFC 6960 §2.2 / §4.2.1 |Return `good`, `revoked` (w/ time & optional RFC 5280 `CRLReason`), or `unknown` |MUST |COMPLIANT |`OcspResponderService.java:299-321` (omits `UNSPECIFIED`) |`OcspResponderServiceTest` (PASS) |None
+|RFC 6960 §2.3 / §4.2.1 |Unsigned error responses (`malformedRequest`, `internalError`, `tryLater`, `unauthorized`) |MUST |COMPLIANT |`OcspResponderService.java:185-229,374-381` |`OcspResponderServiceTest` (PASS) |None
+|RFC 6960 §4.2.1 |Sign definitive `BasicOCSPResponse` & encode `ResponderID` (`byName`) |MUST |COMPLIANT |`OcspResponderService.java:267-295`, `Pkcs11Provider.java` |`OcspResponderServiceTest`, `Pkcs11EngineTest`, `XiPkiSoftHsmIntegrationTest` |Optional: add `byKey` config toggle
+|RFC 6960 §2.6 / §4.2.2.2 |Delegated signer issued by cognizant CA with `id-kp-OCSPSigning` EKU |MUST |COMPLIANT |`SigningCertificateService.java:165-185`, `CaSignerMatcher.java:126-135`, `OcspClientService.java:518-567` |`SigningCertificateServiceTest`, `MultiProviderOcspSignerTest` |None
+|RFC 6960 §4.2.2.2.1 |`id-pkix-ocsp-nocheck` on delegated signer certs |MAY / SHOULD |COMPLIANT |`SigningCertificateService.java:186-195` (warns if absent), `OcspClientService.java:555-563` |`SigningCertificateServiceTest` |None
+|RFC 6960 §4.2.2.1 |`producedAt`, `thisUpdate`, `nextUpdate` timestamps |MUST / SHOULD |COMPLIANT |`OcspResponderService.java:268-286` (`nextUpdate = now + PT24H`) |`OcspResponderServiceTest`, `OcspClientServiceTest` |None
+|RFC 9654 §2.1 / §3.1 |Responder nonce length `1..128` octets; reject `0` or `>128` with `malformedRequest`; echo exact nonce |MUST |COMPLIANT |`application.yml:156` (`128`), `OcspResponderService.java:287-293,345-360` |`OcspResponderServiceTest.shouldEnforceRfc9654NonceLengthBounds` (PASS) |None
+|RFC 9654 §2.1 |Requester nonce >=32 octets via CSPRNG |MUST |COMPLIANT |`OcspClientService.java:231-241` (`new byte[32]`) |`OcspClientServiceTest` (PASS) |None
+|RFC 6960 §4.4.2–§4.4.8 |Optional extensions (`archiveCutoff`, `extendedRevoke`, etc.) |MAY |NOT APPLICABLE |Not implemented; non-critical ignored, critical rejected |`OcspResponderServiceTest` |Implement only if required by CA profile
+|RFC 6960 App. A.1 / A.1.1 |HTTP `POST` & `GET {url}/{url-encoded-base64-der}` |MUST |COMPLIANT |`OcspResponderController.java:48-54,84-169` |`OcspResponderControllerTest` (PASS) |None
+|RFC 6960 App. A.1.1 / RFC 5019 |HTTP caching headers (`Cache-Control`, `Expires`, `ETag`) on GET |SHOULD |PARTIAL |`OcspResponderController.java:161-169` (no caching headers) |`OcspResponderControllerTest` |Add `Cache-Control: no-store` (nonce) / `max-age` (non-nonce GET)
+|RFC 6960 End-to-End |Live `openssl ocsp` against running stack |Operational |NOT VERIFIED |Docker not running on audit Mac |JUnit/SoftHSM2 suite PASS (153/153) |Run `openssl ocsp` on Docker host
+|===
+

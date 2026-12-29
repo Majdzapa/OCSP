@@ -1,0 +1,62 @@
+flowchart LR
+    classDef hsm fill:#7c2d12,stroke:#ea580c,color:#fff7ed,stroke-width:2px
+    classDef signer fill:#0f766e,stroke:#14b8a6,color:#f0fdfa,stroke-width:2px
+    classDef api fill:#1e293b,stroke:#64748b,color:#f8fafc,stroke-width:2px
+    classDef err fill:#7f1d1d,stroke:#ef4444,color:#fef2f2,stroke-width:2px
+    classDef ok fill:#065f46,stroke:#10b981,color:#ecfdf5,stroke-width:2px
+
+    subgraph ORCH["1. MultiProviderOcspSigner.selectSigner (Two-Pass Unlock-Aware Orchestration)"]
+        direction TB
+        START(["Input: primaryCertId + registeredSigners (activatedAt DESC)"]):::api
+        E_EMPTY{"registeredSigners empty?"}:::api
+        RET_NOTCFG["SignerNotConfiguredException -> TRY_LATER (3)"]:::err
+        PASS1["Pass 1: Filter isAnyProviderUnlocked == true -> CaSignerMatcher.selectBest"]:::signer
+        HIT1{"Pass 1 match?"}:::api
+        PASS2["Pass 2 (Fallback): CaSignerMatcher.selectBest(ALL signers incl. locked)"]:::signer
+        HIT2{"Pass 2 match?"}:::api
+        RET_UNAUTH["UnauthorizedIssuerException -> UNAUTHORIZED (6)"]:::err
+        FAILOVER["resolveFailoverProvider(providerIds): first ACTIVE/healthy"]:::hsm
+        SHA1_BR["computeSha1IssuerHashes: 20B SHA-1 bridge for SHA-256/384/512"]:::signer
+        SIGN_CHK{"Resolved provider unlocked?"}:::hsm
+        RET_LOCKED["DeviceLockedException -> TRY_LATER (3)"]:::err
+        RET_OK(["Return SelectedSigner (ContentSigner + chain + SHA-1 hashes)"]):::ok
+
+        START --> E_EMPTY
+        E_EMPTY -->|Yes| RET_NOTCFG
+        E_EMPTY -->|No| PASS1 --> HIT1
+        HIT1 -->|Yes| FAILOVER
+        HIT1 -->|No| PASS2 --> HIT2
+        HIT2 -->|No| RET_UNAUTH
+        HIT2 -->|Yes| FAILOVER
+        FAILOVER --> SHA1_BR --> SIGN_CHK
+        SIGN_CHK -->|No| RET_LOCKED
+        SIGN_CHK -->|Yes| RET_OK
+    end
+
+    subgraph MATCHER["2. CaSignerMatcher.selectBest(candidates, certId) Candidate Scoring"]
+        direction TB
+        ALG{"Hash OID in {SHA-1, SHA-256, SHA-384, SHA-512}?"}:::api
+        EXP{"Valid at now (notBefore <= now <= notAfter)?"}:::api
+        CASE1{"Case 1 (Direct Issuing CA): digest(SPKI) == reqKeyHash AND digest(Subject) == reqNameHash?"}:::signer
+        S4["Base score = 4"]:::ok
+        CASE2{"Case 2 (Delegated): hasOcspSigningEku == true?"}:::signer
+        AKI{"SHA-1 CertID AND AKI != null?"}:::api
+        AKI_CHK{"AKI == reqKeyHash AND digest(Issuer) == reqNameHash?"}:::signer
+        S3["Base score = 3"]:::ok
+        NAME_CHK{"digest(Issuer) == reqNameHash?"}:::signer
+        S1["Base score = 1"]:::ok
+        PREF{"entry.preferred() (primary token)?"}:::api
+        BONUS["score += 1 (Direct 4/5, Delegated+AKI 3/4, Delegated 1/2)"]:::ok
+        TIE["Tie-Break: Strict score > bestScore (first-seen activatedAt DESC wins)"]:::signer
+
+        ALG -->|Yes| EXP -->|Yes| CASE1
+        CASE1 -->|Yes| S4 --> PREF
+        CASE1 -->|No| CASE2
+        CASE2 -->|Yes| AKI
+        AKI -->|Yes| AKI_CHK -->|Yes| S3 --> PREF
+        AKI -->|No| NAME_CHK -->|Yes| S1 --> PREF
+        PREF -->|Yes| BONUS --> TIE
+        PREF -->|No| TIE
+    end
+
+    PASS1 -.->|"scores candidates"| MATCHER

@@ -1,4 +1,12 @@
 * xref:index.adoc[Overview & Architecture (v5.0)]
+* Project Wiki & Blueprint
+** xref:wiki-overview-architecture.adoc[Overview, Architecture & Network Zones]
+** xref:wiki-user-rbac-auth.adoc[Users, RBAC & Authentication]
+** xref:wiki-hsm-signers-best-match.adoc[HSM, Signers & Best-Match Algorithm]
+** xref:wiki-database-api.adoc[Database & API Reference]
+** xref:wiki-use-cases.adoc[Use Case Catalog (UC-01–UC-33)]
+** xref:wiki-rfc6960-audit.adoc[RFC 6960 & 9654 Audit]
+** xref:wiki-operations-risks.adoc[Operations & Risks]
 * Core Architecture
 ** xref:blueprint-sequence-diagrams.adoc[System Blueprint & Sequence Diagrams]
 ** xref:architecture.adoc[System Design, Clean Config & Use Cases]

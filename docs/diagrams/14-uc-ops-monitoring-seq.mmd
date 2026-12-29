@@ -1,0 +1,26 @@
+sequenceDiagram
+    autonumber
+    participant OPS as [User] Operator / SRE
+    participant PORT as [API] PortIsolationFilter
+    participant CORR as [API] CorrelationIdFilter & ObservationInterceptor
+    participant APP as [API] AdminDashboard / Actuator
+    participant OTEL as [API] OTel Collector (spanmetrics)
+    participant PROM as [API] Prometheus (:9091)
+    participant JAEG as [API] Jaeger (:16686)
+
+    Note over OPS,APP: UC-30 & UC-32: Port-Isolated Admin Telemetry & Correlation
+    OPS->>PORT: GET :9090/api/v1/admin/dashboard/stats (Bearer JWT)
+    PORT->>PORT: Verify adminPort allows /api/** (blocks /ocsp signing)
+    PORT->>CORR: Forward request
+    CORR->>CORR: Bind X-Correlation-Id + MDC + OTel span (endpoint.AdminDashboardController.stats)
+    CORR->>APP: Aggregate DB counts, Micrometer RPS/latency/errors, signing expiry, recon health
+    APP-->>OPS: 200 JSON Dashboard Stats + X-Correlation-Id + X-Trace-Id
+
+    Note over APP,JAEG: UC-31: Distributed Tracing & Metrics Pipeline
+    APP->>OTEL: Export OTLP/HTTP spans (:4318/v1/traces)
+    OTEL->>JAEG: Forward spans via OTLP/gRPC (:4317)
+    OTEL->>OTEL: spanmetrics connector computes RED metrics
+    PROM->>OTEL: Scrape :8889/metrics (every 10s)
+    PROM->>APP: Scrape /actuator/prometheus (every 10s)
+    OPS->>JAEG: Inspect end-to-end OCSP / HSM / RabbitMQ traces & SPM metrics
+

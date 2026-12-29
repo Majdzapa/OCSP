@@ -1,0 +1,31 @@
+flowchart TB
+    classDef hsm fill:#7c2d12,stroke:#ea580c,color:#fff7ed,stroke-width:2px
+    classDef keycloak fill:#4c1d95,stroke:#8b5cf6,color:#f5f3ff,stroke-width:2px
+    classDef db fill:#1e3a8a,stroke:#3b82f6,color:#eff6ff,stroke-width:2px
+    classDef user fill:#065f46,stroke:#10b981,color:#ecfdf5,stroke-width:2px
+    classDef device fill:#9a3412,stroke:#f97316,color:#fff7ed,stroke-width:2px
+    classDef signer fill:#0f766e,stroke:#14b8a6,color:#f0fdfa,stroke-width:2px
+    classDef ca fill:#701a75,stroke:#d946ef,color:#fdf4ff,stroke-width:2px
+    classDef api fill:#1e293b,stroke:#64748b,color:#f8fafc,stroke-width:2px
+    classDef client fill:#374151,stroke:#9ca3af,color:#f9fafb,stroke-width:2px
+
+    subgraph ROW1["Actors & External Systems"]
+        direction LR
+        L_USER(["[User] Admin / Agent / Auditor"]):::user
+        L_CLIENT["[Client] External OCSP / Browser"]:::client
+        L_CA[["[CA] Issuing / Trusted CA / KMS"]]:::ca
+    end
+
+    subgraph ROW2["Application, Identity & Data"]
+        direction LR
+        L_API["[API] Spring Boot REST / OCSP / MQ"]:::api
+        L_KC[["[Keycloak] OIDC Identity Provider"]]:::keycloak
+        L_DB[("[Database] MariaDB 10.11 / PG 16")]:::db
+    end
+
+    subgraph ROW3["Cryptographic & HSM Plane"]
+        direction LR
+        L_HSM{{"[HSM] SoftHSM2 / Utimaco PKCS#11"}}:::hsm
+        L_DEV["[Device] HSM Slot / Crypto Token"]:::device
+        L_SIGN["[Signer] OCSP Signer & Signing Key"]:::signer
+    end

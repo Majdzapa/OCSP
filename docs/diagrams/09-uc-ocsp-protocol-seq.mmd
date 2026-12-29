@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    participant C as [Client] External OCSP / LB
+    participant RC as [API] OcspResponderController
+    participant RS as [API] OcspResponderService
+    participant MS as [Signer] MultiProviderOcspSigner
+    participant DB as [Database] revocation_status
+    participant HSM as [HSM] Active PKCS11 Pool
+
+    Note over C,HSM: UC-01 / UC-02: RFC 6960 POST /ocsp or GET /ocsp/{base64-der}
+    C->>RC: POST /ocsp (DER) or GET /ocsp/{url-encoded-b64}
+    RC->>RS: handle(derBytes)
+    RS->>RS: Parse OCSPReq, check <=10KB, 1..10 CertIDs, critical exts, RFC 9654 nonce (1..128B)
+    RS->>RS: Enforce Same-CA guard across all CertIDs
+    RS->>MS: selectSigner(primaryCertId)
+    MS-->>RS: SelectedSigner (ContentSigner, chain, SHA-1 fallback hashes)
+    loop For each CertID
+        RS->>DB: findByCertId(algOID, nameHash, keyHash, serial, sha1Fallback)
+        DB-->>RS: GOOD / REVOKED (+reason) / empty (UNKNOWN)
+    end
+    RS->>HSM: Sign BasicOCSPResponse (RespID=byName, producedAt=thisUpdate=now, nextUpdate=+24h, echo Nonce)
+    HSM-->>RS: Signature bytes
+    RS-->>RC: DER OCSPResponse (SUCCESSFUL / MALFORMED / TRY_LATER / UNAUTHORIZED)
+    RC-->>C: 200 application/ocsp-response (+ X-OCSP-Node)
+
+    Note over C,RC: UC-03: Pattern A Readiness Gate
+    C->>RC: GET /ocsp/health
+    RC->>RS: checkReadiness()
+    RS-->>RC: 200 READY (cert valid & >=1 HSM active) or 503 HSM_DEVICE_LOCKED
+    RC-->>C: JSON OcspReadinessStatus + X-OCSP-Ready

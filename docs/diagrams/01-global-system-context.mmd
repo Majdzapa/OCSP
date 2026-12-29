@@ -1,0 +1,51 @@
+flowchart LR
+    classDef hsm fill:#7c2d12,stroke:#ea580c,color:#fff7ed,stroke-width:2px
+    classDef keycloak fill:#4c1d95,stroke:#8b5cf6,color:#f5f3ff,stroke-width:2px
+    classDef db fill:#1e3a8a,stroke:#3b82f6,color:#eff6ff,stroke-width:2px
+    classDef user fill:#065f46,stroke:#10b981,color:#ecfdf5,stroke-width:2px
+    classDef device fill:#9a3412,stroke:#f97316,color:#fff7ed,stroke-width:2px
+    classDef signer fill:#0f766e,stroke:#14b8a6,color:#f0fdfa,stroke-width:2px
+    classDef ca fill:#701a75,stroke:#d946ef,color:#fdf4ff,stroke-width:2px
+    classDef api fill:#1e293b,stroke:#64748b,color:#f8fafc,stroke-width:2px
+    classDef client fill:#374151,stroke:#9ca3af,color:#f9fafb,stroke-width:2px
+
+    EXT_CLIENT["[Client] Relying Parties / OpenSSL / Browsers"]:::client
+    ADMIN_USER(["[User] Admin / Agent / Auditor"]):::user
+    KMS_CA[["[CA] External KMS & Issuing CAs"]]:::ca
+
+    subgraph OCSP_PLATFORM["Incert OCSP Validation Authority Platform"]
+        direction TB
+        CONSOLE["[API] OCSP Console SPA (React 18 / Mantine 7)"]:::api
+        RESPONDER["[API] ocsp-responder (Java 25 / Spring Boot 4.0)"]:::api
+        SIGNER_MOD["[Signer] Best-Match Signer & Rollover Engine"]:::signer
+        HSM_DEV["[Device] Multi-HSM Slots & Tokens"]:::device
+    end
+
+    subgraph INFRA["Core Infrastructure & Security Services"]
+        direction TB
+        KC[["[Keycloak] Keycloak 24 (incert realm)"]]:::keycloak
+        MQ["[API] RabbitMQ 3.13 (AMQPS mTLS 5671)"]:::api
+        DB[("[Database] MariaDB 10.11 / PostgreSQL 16")]:::db
+        HSM1{{"[HSM] SoftHSM2 / Utimaco R3"}}:::hsm
+        HSM2{{"[HSM] Secondary HSM (p11-kit socket)"}}:::hsm
+        OBS["[API] OTel Collector -> Jaeger & Prometheus"]:::api
+    end
+
+    EXT_CLIENT -->|"POST /ocsp & GET /ocsp/{b64} (RFC 6960)"| RESPONDER
+    ADMIN_USER -->|"HTTPS /console (OIDC PKCE / JWT / mTLS)"| CONSOLE
+    CONSOLE -->|"REST /api/v1/admin/** & /api/v1/auth/**"| RESPONDER
+    ADMIN_USER -->|"OIDC Auth Code + PKCE (S256)"| KC
+    RESPONDER -->|"JWKS + iss/aud JWT validation"| KC
+
+    KMS_CA -->|"Cert status events & Outbox manifests (AMQPS)"| MQ
+    MQ -->|"Consume inbox & broadcast cluster control"| RESPONDER
+    RESPONDER -->|"REPLAY_EVENTS / REQUEST_MANIFEST"| MQ
+    KMS_CA -.->|"Signs PKCS#10 CSRs (offline/CA)"| ADMIN_USER
+
+    RESPONDER --> SIGNER_MOD
+    SIGNER_MOD --> HSM_DEV
+    HSM_DEV -->|"PKCS#11 (ipkcs11wrapper)"| HSM1
+    HSM_DEV -->|"p11-kit-client.so"| HSM2
+    RESPONDER -->|"JPA + Flyway {vendor}"| DB
+    RESPONDER -->|"OTLP/HTTP traces + /actuator/prometheus"| OBS
+

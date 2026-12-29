@@ -1,0 +1,25 @@
+stateDiagram-v2
+    direction LR
+
+    state "Crypto Device Lifecycle (Pattern 2 Zero-PIN)" as DEV_LIFE {
+        [*] --> LOCKED : Boot / DB Register (no PIN stored)
+        LOCKED --> ACTIVE : POST /activate (transient PIN -> C_Login -> wipe PIN)
+        ACTIVE --> LOCKED : POST /deactivate (C_Logout) or CKR_USER_NOT_LOGGED_IN
+        LOCKED --> ERROR : Library/Slot Fault (health=DOWN)
+        ACTIVE --> ERROR : PKCS#11 Transport Fault
+        ERROR --> LOCKED : Provider/Device Updated
+    }
+
+    state "OCSP Signer & Key Lifecycle (EJBCA Key Binding)" as SIGN_LIFE {
+        [*] --> DRAFT : POST /signers (bind ordered HSM tokens)
+        DRAFT --> CSR_GENERATED : POST /signers/{id}/csr (HSM keypair + PKCS#10 CSR -> ocsp_keys)
+        CSR_GENERATED --> CERT_IMPORTED : POST /signers/{id}/cert (0 HSM calls, SPKI + EKU check)
+        CERT_IMPORTED --> ACTIVE : PUT /activate (max 1 active key/signer/token + SIGNER_SYNC)
+        ACTIVE --> ACTIVE : Zero-Downtime Rollover (stage next key CSR_PENDING -> READY -> activateKey)
+        ACTIVE --> TOKEN_LOCKED : Bound HSM Device LOCKED (derived runtime state)
+        TOKEN_LOCKED --> ACTIVE : HSM Device Unlocked (POST /activate)
+        ACTIVE --> EXPIRED : now > notAfter (Daily Cron alerts <= 3d)
+        ACTIVE --> INACTIVE : PUT /deactivate (ALL_NODES or THIS_NODE)
+        INACTIVE --> ACTIVE : PUT /activate
+    }
+

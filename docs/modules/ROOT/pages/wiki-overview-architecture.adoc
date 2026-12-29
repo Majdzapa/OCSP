@@ -1,0 +1,49 @@
+= Project Wiki: Overview, Architecture & Network Zones
+:navtitle: Overview & Architecture
+
+_Source-traced engineering wiki for `lu.incert:ocsp-responder` (`2.0.0-SNAPSHOT`). Vector diagrams are rebuilt via `scripts/build-wiki-blueprint-pdf.sh`._
+
+== 1. Standardized Diagram Symbol Legend
+
+image::diagrams/00-legend.svg[Standardized Diagram Symbol Legend,width=100%]
+
+== 2. Project Overview & Global System Context
+
+The **Incert OCSP Validation Authority** answers real-time X.509 certificate revocation queries under RFC 6960 and RFC 9654 across one or multiple Certificate Authorities while isolating private signing keys inside PKCS#11 HSMs (SoftHSM2, `p11-kit` remote HSMs, or Utimaco CryptoServer R3).
+
+* **Real-time RFC 6960 OCSP Signing**: Fresh DER `BasicOCSPResponse` over `POST /ocsp` and Appendix A.1.1 `GET /ocsp/{base64-der}` (`OcspResponderController.java:48-169`, `OcspResponderService.java:185-381`).
+* **Multi-CA & Multi-HSM Routing**: Best-Match Signer (`CaSignerMatcher.java:91-149`, `MultiProviderOcspSigner.java:257-303`) with Pattern 2 zero-PIN runtime unlock and EJBCA zero-downtime key rollover.
+* **Zero-REST Event-Driven Ingestion**: Transactional RabbitMQ Inbox (`CertificateStatusConsumerService.java:28-115`) and automatic Outbox↔Inbox manifest reconciliation (`OutboxReconciliationService.java:41-439`).
+* **Dual-Mode Auth & Hot-Reload mTLS**: `KEYCLOAK` (OIDC PKCE `S256`) or `SELF_MANAGEMENT` (BCrypt + HS256 JWT) plus zero-restart Tomcat mTLS (`TomcatNativeMtlsConfig.java:40-128`).
+* **Dual-Vendor Flyway Persistence**: Clean `{vendor}` migrations for MariaDB 10.11 and PostgreSQL 16.
+
+image::diagrams/01-global-system-context.svg[Global System Context,width=100%]
+
+== 3. Modular Monolith & ArchUnit Boundaries
+
+`ocsp-responder` enforces 4 ArchUnit rules (`ArchitectureBoundaryTest.java`):
+
+. Core domains (`responder`, `status`, `signing`, `client`, `dashboard`, `schedule`) MUST NOT depend on `auth` or `rabbitmq`.
+. Shared kernel (`shared`) MUST NOT depend on any feature domain.
+. Zero cyclic dependencies across top-level slices.
+
+image::diagrams/02-component-architecture.svg[Component Architecture,width=100%]
+
+== 4. Network Zones, L4 Port Isolation & Deployment
+
+[cols="1,2,3,2",options="header"]
+|===
+|Zone |Components & Ports |Security Controls |Source Evidence
+|Zone 1 — Public |Relying Parties, Public LB → `:8080` |`PortIsolationFilter` restricts `:8080` strictly to `/ocsp/**` in `prod` (`404` otherwise, `400` on `..`/`%2e`); LB probes `GET /ocsp/health`. |`PortIsolationFilter.java:33-100`, `application-prod.yml:9-12`
+|Zone 2 — Admin / VPN |Operators, Keycloak `:8081` → `:9090` (`8089` compose) |Serves `/console/**`, `/api/v1/admin/**`, `/api/v1/auth/**`, `/actuator/**`, `/ocsp/health`; blocks `/ocsp` signing (`404`). Optional mTLS `:8443`. |`PortIsolationFilter.java:68-86`, `TomcatNativeMtlsConfig.java:40-128`
+|Zone 3 — Runtime |`ocsp-responder` (`eclipse-temurin:25-jre-jammy`) |Non-root `USER 10001:10001`, `ProductionSecretsValidator`, `LibraryPathAllowlist`. |`ocsp-responder/Dockerfile:27-55`, `ProductionSecretsValidator.java:21-81`
+|Zone 4 — Data / HSM |MariaDB `:3307` / PG `:5432`, RabbitMQ `:5671` (mTLS), `ocsp-hsm`, `ocsp-hsm-2`, Utimaco `:3001` |Zero HSM private keys in `/app`, zero HSM PINs in DB/env, AMQPS `verify_peer` + `fail_if_no_peer_cert=true`. |`docker-compose.yml:40-141`, `hsm/Dockerfile:13-25`, `rabbitmq/rabbitmq.conf:12-23`
+|Zone 5 — Observability |OTel Collector `:4317/:4318/:8889`, Prometheus `:9091`, Jaeger `:16686` |OTLP/HTTP trace export, RED `spanmetrics` connector, Prometheus scraping. |`observability/otel-collector-config.yaml`, `observability/prometheus.yml`
+|===
+
+image::diagrams/03-deployment-network-zones.svg[Deployment and Network Zones,width=100%]
+
+== 5. End-to-End Data Flow
+
+image::diagrams/04-data-flow.svg[End-to-End Data Flow,width=100%]
+

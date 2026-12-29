@@ -229,7 +229,7 @@ public class OcspClientService {
             byte[] nonceBytes = null;
             String nonceSentHex = null;
             if (request.includeNonce()) {
-                nonceBytes = new byte[8]; // standard 8-byte nonce
+                nonceBytes = new byte[32]; // RFC 9654 §2.1 minimum 32-octet CSPRNG nonce
                 secureRandom.nextBytes(nonceBytes);
                 nonceSentHex = HexFormat.of().formatHex(nonceBytes);
                 Extension nonceExt = new Extension(

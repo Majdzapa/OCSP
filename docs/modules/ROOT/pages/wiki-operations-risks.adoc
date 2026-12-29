@@ -1,0 +1,38 @@
+= Project Wiki: Operations, Risks & Prioritized Recommendations
+:navtitle: Operations & Risks
+
+== 1. Installation & Deployment Topologies
+
+* **Docker (MariaDB 10.11 + Dual SoftHSM2 + Keycloak + RabbitMQ + OTel)**: `docker compose up --build -d` (profile `dev`).
+* **Docker (PostgreSQL 16 + Utimaco R3)**: `docker compose -f docker-compose.yml -f docker-compose.postgres.yml -f docker-compose.utimaco.yml up -d` (`dev,postgres`).
+* **Local Host (PostgreSQL + Utimaco)**: `scripts/start-postgres-utimaco.ps1 -Local` or `mvn spring-boot:run -Dspring-boot.run.profiles=local`.
+* **Production**: `SPRING_PROFILES_ACTIVE=prod[,postgres]` with all secrets set (`ProductionSecretsValidator` enforces non-default credentials) and L4 port isolation (`8080` OCSP / `9090` Admin).
+
+== 2. Logging, Monitoring & Backup Status
+
+* **MDC Logging**: `[corr=<correlationId> trace=<traceId> span=<spanId>]` (`application.yml:182`, `CorrelationIdFilter.java:27-119`).
+* **Health & Metrics**: `GET /ocsp/health` (Pattern A LB gate `200`/`503`), `GET /actuator/health` (`CryptoDevicesHealthIndicator`), `GET /actuator/prometheus`, OTel Collector (`4318`) → Jaeger (`16686`) & Prometheus (`9091`).
+* **Backup & Recovery (`NOT VERIFIED`)**: No automated DB/HSM/RabbitMQ backup scripts exist in the repository; implement scheduled `mariadb-dump`/`pg_dump` and HSM vendor key backups before production cutover.
+
+== 3. Fixes Applied During This Audit
+
+. Removed `@Lob` from `TrustedCaEntity` & `UserCertificateEntity` (PostgreSQL auto-commit crash, commit `4eaa0c0`).
+. Raised `max-nonce-octets` from `32` to `128` (RFC 9654 §2.1/§3.1) & updated `OcspClientService` nonce to `32` bytes (`fd21918` + working tree).
+. Added `SIGNING_CERT_CREATE_CSR` authorization guard to `GET /signers/{id}/csr?generateIfMissing=true` (`fd21918`).
+. Fixed multi-key `THIS_NODE` signer deactivation with atomic `excludeSignersLocally(Set<Long>)` (`fd21918`).
+. Prevented `POST /api/v1/auth/login/mtls` from issuing unusable local HS256 JWTs in `KEYCLOAK` mode (`fd21918`).
+
+== 4. Remaining Risks & Prioritized Recommendations (P0–P3)
+
+[cols="1,3,3,3",options="header"]
+|===
+|Priority |Finding & Evidence |Impact |Recommended Action
+|P0 |Plaintext RabbitMQ AMQP (`5672`) & dev keys in git (`rabbitmq/rabbitmq.conf:9`, `.gitignore:29-31`) |Plaintext broker port exposed; dev private keys tracked with `chmod 644`. |Disable `listeners.tcp` in prod; inject mTLS keystores via secrets manager.
+|P0 |Hardcoded `localhost` CSP `connect-src` (`SecurityConfig.java:208`, `ocsp-console/nginx.conf:63`) |Blocks OIDC `/token` calls to non-localhost production Keycloak & Google Fonts. |Externalize `security.csp.connect-src` and self-host fonts.
+|P1 |Missing K8s manifests, production TLS ingress & DB/HSM backup scripts (`.gitlab-ci.yml:132-160`) |`.gitlab-ci.yml` references absent `k8s-*.yml` with `--insecure-skip-tls-verify=true`. |Author hardened K8s/Helm manifests + automated backup runbooks.
+|P1 |Prometheus scrape port mismatch (`observability/prometheus.yml:15` `:8080` vs `application-prod.yml:11` `:9090`) |Metrics scrape fails when port isolation is active. |Scrape admin port (`9090`/`8089`).
+|P1 |No OIDC token refresh in `ocsp-console` & SSRF DNS rebinding/redirect TOCTOU (`OcspClientController:88-97`) |Abrupt logout on 5m token expiry; DNS TOCTOU on custom URL. |Add silent refresh/BFF; disable redirects & pin resolved IP.
+|P2 |Missing RFC 6960/5019 HTTP cache headers; non-SHA-1 delegated key hash unchecked; Best-Match `4==4` tie-break; single-hop `TrustedCaService`; Utimaco path mismatch; missing PG FK indexes |Suboptimal GET caching; edge-case routing/trust ambiguity; slower PG joins. |Add cache headers; raise Direct CA base score to `6`; unify Utimaco mount; add PG FK index migration.
+|P3 |3 unmapped legacy tables, stale `.github/workflows/ci.yml` (`ocsp-client`) & `e2e-test.sh`, `validate-on-migrate=false`, missing 404 route & `window.confirm()`, only 3 frontend tests |Maintenance drift and low frontend test coverage. |Prune legacy artifacts, enable Flyway validation, expand frontend tests.
+|===
+

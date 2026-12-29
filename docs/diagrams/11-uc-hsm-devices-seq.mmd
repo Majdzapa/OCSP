@@ -1,0 +1,33 @@
+sequenceDiagram
+    autonumber
+    participant A as [User] Administrator (ROLE_ADMIN)
+    participant API as [API] CryptoDeviceController / Service
+    participant AL as [API] LibraryPathAllowlist
+    participant ENG as [HSM] Pkcs11Engine (ipkcs11wrapper)
+    participant DB as [Database] crypto_providers / crypto_devices
+    participant MQ as [API] RabbitMQ (ocsp.cluster.control)
+
+    Note over A,DB: UC-12 / UC-13 / UC-14: Provider Registration, Slot Discovery, Token Init & Device Registration
+    A->>API: POST /api/v1/admin/crypto-providers { code, libraryPath }
+    API->>AL: validate(libraryPath) against hsm.allowed-library-dirs
+    AL-->>API: Allowed
+    API->>DB: Save CryptoProviderEntity
+    A->>API: GET /crypto-providers/{id}/slots (PIN-less C_GetSlotList)
+    API->>ENG: discoverSlots(libraryPath)
+    ENG-->>API: List<CryptoSlotDto>
+    opt Initialize new Vslot / Token (UC-13)
+        A->>API: POST /crypto-providers/{id}/tokens/initialize (transient SO/User PIN)
+        API->>ENG: C_InitToken + SO C_Login + C_InitPIN (wipe char[] in finally)
+    end
+    A->>API: POST /api/v1/admin/crypto-devices (zero PIN stored -> LOCKED)
+    API->>DB: Save CryptoDeviceEntity
+
+    Note over A,MQ: UC-15: Pattern 2 Runtime Unlock & Scoped Lock
+    A->>API: POST /crypto-devices/{deviceId}/activate { pin }
+    API->>ENG: register(cfg) -> C_OpenSession + C_Login(pin) -> wipe pin
+    ENG-->>API: Provider state = ACTIVE
+    A->>API: POST /crypto-devices/{deviceId}/deactivate?scope=ALL_NODES
+    API->>ENG: C_Logout -> Provider state = LOCKED
+    API->>DB: enabled = false (if ALL_NODES)
+    API->>MQ: Broadcast TOKEN_DEACTIVATE to sibling nodes
+
