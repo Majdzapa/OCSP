@@ -114,17 +114,21 @@ public final class MlDsaKeyPairStrategy implements KeyPairStrategy {
         long parameterSet = toParameterSet(keySize);
         boolean isUtimacoVdm = resolvedMechanism == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN
                 || resolvedMechanism == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN_S64;
-        long paramAttr = isUtimacoVdm
-                ? Pkcs11Constants.CKA_UTIMACO_ML_DSA_PARAMS
-                : Pkcs11Constants.CKA_PARAMETER_SET;
 
-        List<Pkcs11Attribute> pubTemplate = List.of(
-                Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_TOKEN, persistent),
-                Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_VERIFY, true),
-                Pkcs11Attribute.ofString(Pkcs11Constants.CKA_LABEL, keyLabel),
-                Pkcs11Attribute.ofBytes(Pkcs11Constants.CKA_ID, keyId),
-                Pkcs11Attribute.ofUlong(paramAttr, parameterSet)
-        );
+        List<Pkcs11Attribute> pubTemplate = isUtimacoVdm
+                ? List.of(
+                        Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_TOKEN, persistent),
+                        Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_VERIFY, true),
+                        Pkcs11Attribute.ofString(Pkcs11Constants.CKA_LABEL, keyLabel),
+                        Pkcs11Attribute.ofBytes(Pkcs11Constants.CKA_ID, keyId)
+                )
+                : List.of(
+                        Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_TOKEN, persistent),
+                        Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_VERIFY, true),
+                        Pkcs11Attribute.ofString(Pkcs11Constants.CKA_LABEL, keyLabel),
+                        Pkcs11Attribute.ofBytes(Pkcs11Constants.CKA_ID, keyId),
+                        Pkcs11Attribute.ofUlong(Pkcs11Constants.CKA_PARAMETER_SET, parameterSet)
+                );
         List<Pkcs11Attribute> privTemplate = List.of(
                 Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_TOKEN, persistent),
                 Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_PRIVATE, true),
@@ -134,8 +138,12 @@ public final class MlDsaKeyPairStrategy implements KeyPairStrategy {
                 Pkcs11Attribute.ofString(Pkcs11Constants.CKA_LABEL, keyLabel),
                 Pkcs11Attribute.ofBytes(Pkcs11Constants.CKA_ID, keyId)
         );
-        return library.cGenerateKeyPair(
-                session, Pkcs11Mechanism.of(resolvedMechanism), pubTemplate, privTemplate);
+        // Utimaco Quantum Protect VDM (0xC0A50001) expects the ML-DSA parameter set (1=44, 2=65, 3=87)
+        // in CK_MECHANISM.pParameter (4-byte little-endian uint32), not as a template attribute.
+        Pkcs11Mechanism mech = isUtimacoVdm
+                ? Pkcs11Mechanism.of(resolvedMechanism, new byte[]{(byte) parameterSet, 0, 0, 0})
+                : Pkcs11Mechanism.of(resolvedMechanism);
+        return library.cGenerateKeyPair(session, mech, pubTemplate, privTemplate);
     }
 
     public static long toParameterSet(int keySize) {

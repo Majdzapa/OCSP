@@ -428,6 +428,8 @@ public final class XiPkiPkcs11Library implements Pkcs11LibraryPort {
             pss.mgf = mechanism.pssMgf();
             pss.sLen = mechanism.pssSaltLen();
             ck.pParameter = pss;
+        } else if (mechanism.rawParams() != null) {
+            ck.pParameter = mechanism.rawParams();
         }
         return ck;
     }

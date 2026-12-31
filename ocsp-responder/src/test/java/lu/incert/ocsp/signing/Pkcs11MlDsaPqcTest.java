@@ -387,9 +387,12 @@ class Pkcs11MlDsaPqcTest {
             }
             String label = null;
             long ckp = Pkcs11Constants.CKP_ML_DSA_65;
+            if (isUtimacoVdm && mechanism.rawParams() != null && mechanism.rawParams().length >= 1) {
+                ckp = mechanism.rawParams()[0] & 0xFFL;
+            }
             for (Pkcs11Attribute a : publicKeyTemplate) {
                 if (a.type() == Pkcs11Constants.CKA_LABEL) label = new String(a.byteValue(), StandardCharsets.UTF_8);
-                if (a.type() == Pkcs11Constants.CKA_PARAMETER_SET || a.type() == Pkcs11Constants.CKA_UTIMACO_ML_DSA_PARAMS) {
+                if (a.type() == Pkcs11Constants.CKA_PARAMETER_SET) {
                     ckp = a.longValue();
                 }
             }
