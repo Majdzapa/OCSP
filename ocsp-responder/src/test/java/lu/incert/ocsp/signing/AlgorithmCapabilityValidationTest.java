@@ -196,6 +196,9 @@ class AlgorithmCapabilityValidationTest {
         @Override
         public long[] cGenerateKeyPair(long sessionHandle, Pkcs11Mechanism mechanism,
                                        List<Pkcs11Attribute> pub, List<Pkcs11Attribute> priv) {
+            if (!mechanisms.containsKey(mechanism.mechanismType())) {
+                throw new Pkcs11Exception("C_GenerateKeyPair", Pkcs11Constants.CKR_MECHANISM_INVALID);
+            }
             keyGenCalls.incrementAndGet();
             return new long[]{1L, 2L};
         }
@@ -204,6 +207,9 @@ class AlgorithmCapabilityValidationTest {
 
         @Override
         public void cSignInit(long sessionHandle, Pkcs11Mechanism mechanism, long keyHandle) {
+            if (!mechanisms.containsKey(mechanism.mechanismType())) {
+                throw new Pkcs11Exception("C_SignInit", Pkcs11Constants.CKR_MECHANISM_INVALID);
+            }
             signInitCalls.incrementAndGet();
         }
 

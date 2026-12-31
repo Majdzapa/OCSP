@@ -138,10 +138,11 @@ public final class MlDsaKeyPairStrategy implements KeyPairStrategy {
                 Pkcs11Attribute.ofString(Pkcs11Constants.CKA_LABEL, keyLabel),
                 Pkcs11Attribute.ofBytes(Pkcs11Constants.CKA_ID, keyId)
         );
-        // Utimaco Quantum Protect VDM (0xC0A50001) expects the ML-DSA parameter set (1=44, 2=65, 3=87)
-        // in CK_MECHANISM.pParameter (4-byte little-endian uint32), not as a template attribute.
+        // Utimaco Quantum Protect VDM (0xC0A50001 -> vdx_ml_dsa_gen_key in ml.so) reads a 1-byte
+        // parameter set (0x01=ML-DSA-44, 0x02=ML-DSA-65, 0x03=ML-DSA-87) when ulParameterLen == 1.
+        // Any other length falls through to mldsa_keygen_scanf("u4u4v2*") and fails with 0xB083000C.
         Pkcs11Mechanism mech = isUtimacoVdm
-                ? Pkcs11Mechanism.of(resolvedMechanism, new byte[]{(byte) parameterSet, 0, 0, 0})
+                ? Pkcs11Mechanism.of(resolvedMechanism, new byte[]{(byte) parameterSet})
                 : Pkcs11Mechanism.of(resolvedMechanism);
         return library.cGenerateKeyPair(session, mech, pubTemplate, privTemplate);
     }

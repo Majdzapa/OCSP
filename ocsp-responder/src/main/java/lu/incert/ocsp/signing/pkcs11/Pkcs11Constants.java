@@ -40,8 +40,9 @@ public final class Pkcs11Constants {
     // Key types
     public static final long CKK_RSA            = 0x00000000L;
     public static final long CKK_EC             = 0x00000003L;
-    public static final long CKK_ML_DSA         = 0x0000004AL; // PKCS#11 v3.2 (FIPS 204)
-    public static final long CKK_UTIMACO_ML_DSA = 0xC0A59001L; // Utimaco Quantum Protect a5 ML (CKK_VENDOR_UTI_MLDSA_KT)
+    public static final long CKK_ML_DSA             = 0x0000004AL; // PKCS#11 v3.2 (FIPS 204)
+    public static final long CKK_UTIMACO_ML_DSA     = 0xC0A59001L; // Utimaco Quantum Protect a5 ML (CKK_VENDOR_UTI_MLDSA_KT)
+    public static final long CKK_UTIMACO_ML_DSA_S64 = 0xFFFFFFFFC0A59001L; // 64-bit sign-extended VDM key type
 
     // Certificate types
     public static final long CKC_X_509 = 0x00000000L;
@@ -195,10 +196,16 @@ public final class Pkcs11Constants {
         return MECHANISM_NAMES.getOrDefault(mechanismCode, String.format("0x%08x", mechanismCode));
     }
 
+    public static boolean isMlDsaKeyType(long keyType) {
+        return keyType == CKK_ML_DSA
+                || keyType == CKK_UTIMACO_ML_DSA
+                || keyType == CKK_UTIMACO_ML_DSA_S64;
+    }
+
     public static String keyTypeName(long keyType) {
         if (keyType == CKK_RSA) return "RSA";
         if (keyType == CKK_EC) return "EC";
-        if (keyType == CKK_ML_DSA || keyType == CKK_UTIMACO_ML_DSA) return "ML-DSA";
+        if (isMlDsaKeyType(keyType)) return "ML-DSA";
         return String.format("0x%08x", keyType);
     }
 }

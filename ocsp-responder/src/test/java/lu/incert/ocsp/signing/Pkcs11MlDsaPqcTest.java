@@ -387,12 +387,22 @@ class Pkcs11MlDsaPqcTest {
             }
             String label = null;
             long ckp = Pkcs11Constants.CKP_ML_DSA_65;
-            if (isUtimacoVdm && mechanism.rawParams() != null && mechanism.rawParams().length >= 1) {
+            if (isUtimacoVdm) {
+                // Mirror Utimaco ml.so vdx_ml_dsa_gen_key: single-byte pParameter (1=44, 2=65, 3=87)
+                if (mechanism.rawParams() == null || mechanism.rawParams().length != 1) {
+                    throw new Pkcs11Exception("C_GenerateKeyPair", Pkcs11Constants.CKR_GENERAL_ERROR);
+                }
                 ckp = mechanism.rawParams()[0] & 0xFFL;
             }
             for (Pkcs11Attribute a : publicKeyTemplate) {
                 if (a.type() == Pkcs11Constants.CKA_LABEL) label = new String(a.byteValue(), StandardCharsets.UTF_8);
+                if (a.type() == Pkcs11Constants.CKA_UTIMACO_ML_DSA_PARAMS) {
+                    throw new Pkcs11Exception("C_GenerateKeyPair", Pkcs11Constants.CKR_ATTRIBUTE_TYPE_INVALID);
+                }
                 if (a.type() == Pkcs11Constants.CKA_PARAMETER_SET) {
+                    if (isUtimacoVdm) {
+                        throw new Pkcs11Exception("C_GenerateKeyPair", Pkcs11Constants.CKR_ATTRIBUTE_TYPE_INVALID);
+                    }
                     ckp = a.longValue();
                 }
             }
