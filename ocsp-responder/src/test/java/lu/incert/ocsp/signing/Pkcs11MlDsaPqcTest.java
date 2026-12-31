@@ -433,10 +433,22 @@ class Pkcs11MlDsaPqcTest {
         @Override
         public void cSignInit(long sessionHandle, Pkcs11Mechanism mechanism, long keyHandle) {
             long m = mechanism.mechanismType();
+            boolean isUtimacoVdm = m == Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN;
             boolean ok = (m == Pkcs11Constants.CKM_ML_DSA && advertisePqc)
-                    || (m == Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN && (utimacoVdmPqc || vdmOperationsOnly));
+                    || (isUtimacoVdm && (utimacoVdmPqc || vdmOperationsOnly));
             if (!ok) {
                 throw new Pkcs11Exception("C_SignInit", Pkcs11Constants.CKR_MECHANISM_INVALID);
+            }
+            if (isUtimacoVdm) {
+                // Mirror Utimaco ml.so vdx_ml_dsa_sign: 8-byte big-endian (flags=0x100, paramSet=1..3)
+                byte[] p = mechanism.rawParams();
+                TokenObject keyObj = objects.get(keyHandle);
+                if (p == null || p.length != 8
+                        || p[0] != 0 || p[1] != 0 || p[2] != 1 || p[3] != 0
+                        || p[4] != 0 || p[5] != 0 || p[6] != 0
+                        || keyObj == null || (p[7] & 0xFFL) != keyObj.paramSet()) {
+                    throw new Pkcs11Exception("C_Sign", Pkcs11Constants.CKR_GENERAL_ERROR);
+                }
             }
             lastSignMechanism.set(mechanism);
             activeSignKey.put(sessionHandle, keyHandle);
