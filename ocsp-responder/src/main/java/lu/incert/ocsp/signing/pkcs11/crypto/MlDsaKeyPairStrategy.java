@@ -35,6 +35,16 @@ public final class MlDsaKeyPairStrategy implements KeyPairStrategy {
     }
 
     @Override
+    public List<Long> alternateKeyPairGenMechanisms() {
+        return List.of(Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN);
+    }
+
+    @Override
+    public List<Long> alternatePkcs11KeyTypes() {
+        return List.of(Pkcs11Constants.CKK_UTIMACO_ML_DSA);
+    }
+
+    @Override
     public List<Integer> supportedKeySizes() {
         return SUPPORTED_PARAMETER_SETS;
     }
@@ -82,14 +92,22 @@ public final class MlDsaKeyPairStrategy implements KeyPairStrategy {
 
     @Override
     public long[] generate(Pkcs11LibraryPort library, long session, String keyLabel, byte[] keyId, int keySize) {
+        return generate(library, session, keyLabel, keyId, keySize, Pkcs11Constants.CKM_ML_DSA_KEY_PAIR_GEN);
+    }
+
+    @Override
+    public long[] generate(Pkcs11LibraryPort library, long session, String keyLabel, byte[] keyId, int keySize, long resolvedMechanism) {
         long parameterSet = toParameterSet(keySize);
+        long paramAttr = (resolvedMechanism == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN)
+                ? Pkcs11Constants.CKA_UTIMACO_ML_DSA_PARAMS
+                : Pkcs11Constants.CKA_PARAMETER_SET;
 
         List<Pkcs11Attribute> pubTemplate = List.of(
                 Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_TOKEN, true),
                 Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_VERIFY, true),
                 Pkcs11Attribute.ofString(Pkcs11Constants.CKA_LABEL, keyLabel),
                 Pkcs11Attribute.ofBytes(Pkcs11Constants.CKA_ID, keyId),
-                Pkcs11Attribute.ofUlong(Pkcs11Constants.CKA_PARAMETER_SET, parameterSet)
+                Pkcs11Attribute.ofUlong(paramAttr, parameterSet)
         );
         List<Pkcs11Attribute> privTemplate = List.of(
                 Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_TOKEN, true),
@@ -101,7 +119,7 @@ public final class MlDsaKeyPairStrategy implements KeyPairStrategy {
                 Pkcs11Attribute.ofBytes(Pkcs11Constants.CKA_ID, keyId)
         );
         return library.cGenerateKeyPair(
-                session, Pkcs11Mechanism.of(Pkcs11Constants.CKM_ML_DSA_KEY_PAIR_GEN), pubTemplate, privTemplate);
+                session, Pkcs11Mechanism.of(resolvedMechanism), pubTemplate, privTemplate);
     }
 
     public static long toParameterSet(int keySize) {

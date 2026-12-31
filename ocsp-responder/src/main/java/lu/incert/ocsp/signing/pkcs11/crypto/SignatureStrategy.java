@@ -21,6 +21,11 @@ public interface SignatureStrategy {
     /** PKCS#11 {@code CKM_*} mechanism required on the HSM slot for {@code signatureAlgorithm}. */
     long requiredMechanism(String signatureAlgorithm, boolean prehashInJvm);
 
+    /** Optional vendor-defined fallback signing mechanisms (e.g. Utimaco Quantum Protect {@code 0xC0A53001}). */
+    default List<Long> alternateMechanisms(String signatureAlgorithm, boolean prehashInJvm) {
+        return List.of();
+    }
+
     boolean supports(String signatureAlgorithm);
 
     byte[] sign(
@@ -31,5 +36,17 @@ public interface SignatureStrategy {
             byte[] data,
             boolean prehashInJvm
     );
+
+    /** Signs using an explicitly resolved mechanism code (standard or vendor VDM). */
+    default byte[] sign(
+            Pkcs11LibraryPort library,
+            long session,
+            long keyHandle,
+            String signatureAlgorithm,
+            byte[] data,
+            boolean prehashInJvm,
+            long resolvedMechanism) {
+        return sign(library, session, keyHandle, signatureAlgorithm, data, prehashInJvm);
+    }
 }
 

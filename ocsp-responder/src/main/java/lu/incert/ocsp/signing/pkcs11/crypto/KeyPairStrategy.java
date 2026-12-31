@@ -19,6 +19,16 @@ public interface KeyPairStrategy {
     /** PKCS#11 {@code CKM_*_KEY_PAIR_GEN} mechanism required on the HSM slot. */
     long keyPairGenMechanism();
 
+    /** Optional vendor-defined fallback keypair generation mechanisms (e.g. Utimaco Quantum Protect {@code 0xC0A50001}). */
+    default List<Long> alternateKeyPairGenMechanisms() {
+        return List.of();
+    }
+
+    /** Optional vendor-defined fallback key types (e.g. Utimaco Quantum Protect {@code 0xC0A59001}). */
+    default List<Long> alternatePkcs11KeyTypes() {
+        return List.of();
+    }
+
     /** Supported key sizes / curves / parameter sets (filtered further by live HSM {@code C_GetMechanismInfo}). */
     List<Integer> supportedKeySizes();
 
@@ -32,5 +42,10 @@ public interface KeyPairStrategy {
     String defaultSignatureAlgorithm();
 
     long[] generate(Pkcs11LibraryPort library, long session, String keyLabel, byte[] keyId, int keySize);
+
+    /** Generates a keypair using an explicitly resolved mechanism code (standard or vendor VDM). */
+    default long[] generate(Pkcs11LibraryPort library, long session, String keyLabel, byte[] keyId, int keySize, long resolvedMechanism) {
+        return generate(library, session, keyLabel, keyId, keySize);
+    }
 }
 

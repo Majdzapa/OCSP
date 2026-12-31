@@ -39,6 +39,11 @@ public final class MlDsaSignatureStrategy implements SignatureStrategy {
     }
 
     @Override
+    public List<Long> alternateMechanisms(String signatureAlgorithm, boolean prehashInJvm) {
+        return List.of(Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN);
+    }
+
+    @Override
     public boolean supports(String signatureAlgorithm) {
         return "ML-DSA-44".equalsIgnoreCase(signatureAlgorithm)
                 || "ML-DSA-65".equalsIgnoreCase(signatureAlgorithm)
@@ -53,8 +58,20 @@ public final class MlDsaSignatureStrategy implements SignatureStrategy {
             String signatureAlgorithm,
             byte[] data,
             boolean prehashInJvm) {
+        return sign(library, session, keyHandle, signatureAlgorithm, data, prehashInJvm, Pkcs11Constants.CKM_ML_DSA);
+    }
+
+    @Override
+    public byte[] sign(
+            Pkcs11LibraryPort library,
+            long session,
+            long keyHandle,
+            String signatureAlgorithm,
+            byte[] data,
+            boolean prehashInJvm,
+            long resolvedMechanism) {
         // FIPS 204 Pure ML-DSA: always sign raw message bytes inside the HSM (never pre-hash in JVM).
-        library.cSignInit(session, Pkcs11Mechanism.of(Pkcs11Constants.CKM_ML_DSA), keyHandle);
+        library.cSignInit(session, Pkcs11Mechanism.of(resolvedMechanism), keyHandle);
         return library.cSign(session, data);
     }
 }

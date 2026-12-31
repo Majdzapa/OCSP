@@ -177,6 +177,39 @@ class Pkcs11MlDsaPqcTest {
     }
 
     @Test
+    void utimacoQuantumProtectVdmProbingDetectsAndSignsMlDsaEvenWhenOmittedFromMechanismList() throws Exception {
+        // Simulate Utimaco R3 v6 + Quantum Protect a5 ML: C_GetMechanismList only returns classical mechanisms,
+        // while C_GetMechanismInfo responds to 0xC0A50001 (keygen) and 0xC0A53001 (sign).
+        FakeMlDsaPkcs11Library utimacoVdmHsm = new FakeMlDsaPkcs11Library("/opt/utimaco/libcs_pkcs11_R3_pqc.so", false, true);
+        try (Pkcs11Engine engine = new Pkcs11Engine(path -> utimacoVdmHsm)) {
+            Pkcs11Provider provider = engine.register(new Pkcs11ProviderConfig(
+                    "utimaco-qprotect-vdm", "/opt/utimaco/libcs_pkcs11_R3_pqc.so", "pqc-token", 0L, 0, "12345688".toCharArray(), 2, false));
+
+            ProviderCapabilities caps = provider.getCapabilities();
+            assertThat(caps.keyAlgorithms())
+                    .anySatisfy(k -> {
+                        assertThat(k.keyAlgorithm()).isEqualTo("ML-DSA");
+                        assertThat(k.supported()).isTrue();
+                        assertThat(k.supportedKeySizes()).containsExactly(44, 65, 87);
+                        assertThat(k.mechanismName()).contains("0xC0A50001");
+                    });
+            assertThat(caps.supportedSignatureAlgorithms().get("ML-DSA"))
+                    .containsExactly("ML-DSA-44", "ML-DSA-65", "ML-DSA-87");
+
+            String csrPem = provider.generateCsr(
+                    "utimaco-mldsa65",
+                    "CN=Utimaco Quantum Protect OCSP,O=Incert,C=LU",
+                    "ML-DSA",
+                    65,
+                    "ML-DSA-65",
+                    false);
+            assertThat(csrPem).contains("BEGIN CERTIFICATE REQUEST");
+            assertThat(utimacoVdmHsm.lastSignMechanism.get().mechanismType())
+                    .isEqualTo(Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN);
+        }
+    }
+
+    @Test
     void mlDsaSignatureStrategyNeverPrehashesInJvm() {
         MlDsaSignatureStrategy strategy = new MlDsaSignatureStrategy();
         byte[] message = "raw-ocsp-response-data-payload-longer-than-sha256-digest".getBytes(StandardCharsets.UTF_8);
@@ -204,6 +237,7 @@ class Pkcs11MlDsaPqcTest {
     private static class FakeMlDsaPkcs11Library implements Pkcs11LibraryPort {
         private final String libraryPath;
         private final boolean advertisePqc;
+        private final boolean utimacoVdmPqc;
         private final AtomicLong nextHandle = new AtomicLong(100);
         private final Map<Long, TokenObject> objects = new ConcurrentHashMap<>();
         private final Map<Long, List<Long>> activeFinds = new ConcurrentHashMap<>();
@@ -213,8 +247,13 @@ class Pkcs11MlDsaPqcTest {
         final AtomicReference<byte[]> lastSignedInput = new AtomicReference<>();
 
         FakeMlDsaPkcs11Library(String libraryPath, boolean advertisePqc) {
+            this(libraryPath, advertisePqc, false);
+        }
+
+        FakeMlDsaPkcs11Library(String libraryPath, boolean advertisePqc, boolean utimacoVdmPqc) {
             this.libraryPath = libraryPath;
             this.advertisePqc = advertisePqc;
+            this.utimacoVdmPqc = utimacoVdmPqc;
         }
 
         private record TokenObject(long objClass, long keyType, String label, long paramSet, byte[] rawPublicKey, PrivateKey privateKey) {}
@@ -256,9 +295,19 @@ class Pkcs11MlDsaPqcTest {
         @Override
         public MechanismInfo cGetMechanismInfo(long slotId, long mechanismCode) {
             if (mechanismCode == Pkcs11Constants.CKM_ML_DSA_KEY_PAIR_GEN) {
+                if (!advertisePqc) throw new Pkcs11Exception("C_GetMechanismInfo", Pkcs11Constants.CKR_MECHANISM_INVALID);
                 return new MechanismInfo(mechanismCode, 0, 0, Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_GENERATE_KEY_PAIR);
             }
             if (mechanismCode == Pkcs11Constants.CKM_ML_DSA) {
+                if (!advertisePqc) throw new Pkcs11Exception("C_GetMechanismInfo", Pkcs11Constants.CKR_MECHANISM_INVALID);
+                return new MechanismInfo(mechanismCode, 0, 0, Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_SIGN);
+            }
+            if (mechanismCode == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN) {
+                if (!utimacoVdmPqc) throw new Pkcs11Exception("C_GetMechanismInfo", Pkcs11Constants.CKR_MECHANISM_INVALID);
+                return new MechanismInfo(mechanismCode, 0, 0, Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_GENERATE_KEY_PAIR);
+            }
+            if (mechanismCode == Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN) {
+                if (!utimacoVdmPqc) throw new Pkcs11Exception("C_GetMechanismInfo", Pkcs11Constants.CKR_MECHANISM_INVALID);
                 return new MechanismInfo(mechanismCode, 0, 0, Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_SIGN);
             }
             if (mechanismCode == Pkcs11Constants.CKM_RSA_PKCS_KEY_PAIR_GEN) {
@@ -310,7 +359,9 @@ class Pkcs11MlDsaPqcTest {
             TokenObject obj = objects.get(objectHandle);
             if (obj == null) throw new Pkcs11Exception("C_GetAttributeValue", Pkcs11Constants.CKR_OBJECT_HANDLE_INVALID);
             if (attributeType == Pkcs11Constants.CKA_KEY_TYPE) return obj.keyType();
-            if (attributeType == Pkcs11Constants.CKA_PARAMETER_SET) return obj.paramSet();
+            if (attributeType == Pkcs11Constants.CKA_PARAMETER_SET || attributeType == Pkcs11Constants.CKA_UTIMACO_ML_DSA_PARAMS) {
+                return obj.paramSet();
+            }
             throw new Pkcs11Exception("C_GetAttributeValue", Pkcs11Constants.CKR_ATTRIBUTE_TYPE_INVALID);
         }
 
@@ -318,14 +369,17 @@ class Pkcs11MlDsaPqcTest {
         public long[] cGenerateKeyPair(long sessionHandle, Pkcs11Mechanism mechanism,
                                        List<Pkcs11Attribute> publicKeyTemplate,
                                        List<Pkcs11Attribute> privateKeyTemplate) {
-            if (mechanism.mechanismType() != Pkcs11Constants.CKM_ML_DSA_KEY_PAIR_GEN) {
+            boolean isUtimacoVdm = mechanism.mechanismType() == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN;
+            if (mechanism.mechanismType() != Pkcs11Constants.CKM_ML_DSA_KEY_PAIR_GEN && !isUtimacoVdm) {
                 throw new Pkcs11Exception("C_GenerateKeyPair", Pkcs11Constants.CKR_MECHANISM_INVALID);
             }
             String label = null;
             long ckp = Pkcs11Constants.CKP_ML_DSA_65;
             for (Pkcs11Attribute a : publicKeyTemplate) {
                 if (a.type() == Pkcs11Constants.CKA_LABEL) label = new String(a.byteValue(), StandardCharsets.UTF_8);
-                if (a.type() == Pkcs11Constants.CKA_PARAMETER_SET) ckp = a.longValue();
+                if (a.type() == Pkcs11Constants.CKA_PARAMETER_SET || a.type() == Pkcs11Constants.CKA_UTIMACO_ML_DSA_PARAMS) {
+                    ckp = a.longValue();
+                }
             }
             MLDSAParameterSpec spec = (ckp == Pkcs11Constants.CKP_ML_DSA_44) ? MLDSAParameterSpec.ml_dsa_44
                     : (ckp == Pkcs11Constants.CKP_ML_DSA_87 ? MLDSAParameterSpec.ml_dsa_87 : MLDSAParameterSpec.ml_dsa_65);
@@ -340,8 +394,9 @@ class Pkcs11MlDsaPqcTest {
 
                 long pubHandle = nextHandle.incrementAndGet();
                 long privHandle = nextHandle.incrementAndGet();
-                objects.put(pubHandle, new TokenObject(Pkcs11Constants.CKO_PUBLIC_KEY, Pkcs11Constants.CKK_ML_DSA, label, ckp, rawPubKey, null));
-                objects.put(privHandle, new TokenObject(Pkcs11Constants.CKO_PRIVATE_KEY, Pkcs11Constants.CKK_ML_DSA, label, ckp, null, kp.getPrivate()));
+                long keyType = isUtimacoVdm ? Pkcs11Constants.CKK_UTIMACO_ML_DSA : Pkcs11Constants.CKK_ML_DSA;
+                objects.put(pubHandle, new TokenObject(Pkcs11Constants.CKO_PUBLIC_KEY, keyType, label, ckp, rawPubKey, null));
+                objects.put(privHandle, new TokenObject(Pkcs11Constants.CKO_PRIVATE_KEY, keyType, label, ckp, null, kp.getPrivate()));
                 return new long[]{pubHandle, privHandle};
             } catch (Exception e) {
                 throw new IllegalStateException("Failed generating BC ML-DSA test keypair", e);

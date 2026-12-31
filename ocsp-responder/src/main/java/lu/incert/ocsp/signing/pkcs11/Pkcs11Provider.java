@@ -104,7 +104,7 @@ public final class Pkcs11Provider implements AutoCloseable {
 
         List<ProviderCapabilities.KeyAlgorithmCapability> keyCaps = new ArrayList<>();
         for (KeyPairStrategy ks : keyPairStrategies.all()) {
-            long genMech = ks.keyPairGenMechanism();
+            long genMech = resolveKeyPairGenMechanism(ks, mechs);
             String mechName = Pkcs11Constants.mechanismName(genMech);
             MechanismInfo info = mechs.get(genMech);
             if (info == null) {
@@ -133,7 +133,7 @@ public final class Pkcs11Provider implements AutoCloseable {
         List<ProviderCapabilities.SignatureAlgorithmCapability> sigCaps = new ArrayList<>();
         for (SignatureStrategy ss : signatureStrategies.all()) {
             for (String alg : ss.supportedAlgorithms()) {
-                long reqMech = ss.requiredMechanism(alg, config.prehashInJvm());
+                long reqMech = resolveSignatureMechanism(ss, alg, config.prehashInJvm(), mechs);
                 String mechName = Pkcs11Constants.mechanismName(reqMech);
                 MechanismInfo info = mechs.get(reqMech);
                 boolean supported = info != null && info.supportsSign();
@@ -204,7 +204,7 @@ public final class Pkcs11Provider implements AutoCloseable {
                         null, List.of(), e.getMessage());
             }
             resolvedKeyAlg = ks.keyAlgorithmName();
-            long genMech = ks.keyPairGenMechanism();
+            long genMech = resolveKeyPairGenMechanism(ks, mechs);
             String genMechName = Pkcs11Constants.mechanismName(genMech);
             MechanismInfo genInfo = mechs.get(genMech);
             if (genInfo == null || !genInfo.supportsKeyPairGen()) {
@@ -265,7 +265,7 @@ public final class Pkcs11Provider implements AutoCloseable {
 
         String targetKeyType = resolvedKeyAlg != null ? resolvedKeyAlg : strategy.keyType();
         List<String> compatible = caps.supportedSignatureAlgorithms().getOrDefault(targetKeyType, List.of());
-        long reqMech = strategy.requiredMechanism(trimmedSig, config.prehashInJvm());
+        long reqMech = resolveSignatureMechanism(strategy, trimmedSig, config.prehashInJvm(), mechs);
         String reqMechName = Pkcs11Constants.mechanismName(reqMech);
 
         if (resolvedKeyAlg != null && !strategy.keyType().equalsIgnoreCase(resolvedKeyAlg)) {
@@ -293,17 +293,21 @@ public final class Pkcs11Provider implements AutoCloseable {
     public SubjectPublicKeyInfo generateKeyPair(String keyLabel, String keyAlgorithm, int keySize) {
         String cleanLabel = requireNonBlank(keyLabel, "keyLabel");
         KeyPairStrategy strategy = keyPairStrategies.resolve(keyAlgorithm);
-        assertKeyPairSupported(strategy, keySize);
+        long resolvedGenMech = assertKeyPairSupported(strategy, keySize);
+        long cachedKeyType = (resolvedGenMech == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN)
+                ? Pkcs11Constants.CKK_UTIMACO_ML_DSA
+                : strategy.pkcs11KeyType();
         return sessionPool.withRwSession(session -> {
             if (objectStore.findByClassAndLabel(session, Pkcs11Constants.CKO_PRIVATE_KEY, cleanLabel).isPresent()) {
                 throw new IllegalArgumentException(
                         "Key label '" + cleanLabel + "' already exists on provider '" + config.providerId() + "'");
             }
             byte[] keyId = cleanLabel.getBytes(StandardCharsets.UTF_8);
-            long[] pair = strategy.generate(library, session, cleanLabel, keyId, keySize);
-            cachedKeyHandles.put(cleanLabel, new CachedPrivateKey(pair[1], strategy.pkcs11KeyType()));
-            log.info("Generated {} ({}-bit) keypair '{}' on provider '{}' (pubHandle={}, privHandle={})",
-                    strategy.keyAlgorithmName(), keySize, cleanLabel, config.providerId(), pair[0], pair[1]);
+            long[] pair = strategy.generate(library, session, cleanLabel, keyId, keySize, resolvedGenMech);
+            cachedKeyHandles.put(cleanLabel, new CachedPrivateKey(pair[1], cachedKeyType));
+            log.info("Generated {} ({}) keypair '{}' on provider '{}' via {} (pubHandle={}, privHandle={})",
+                    strategy.keyAlgorithmName(), keySize, cleanLabel, config.providerId(),
+                    Pkcs11Constants.mechanismName(resolvedGenMech), pair[0], pair[1]);
             return objectStore.extractSubjectPublicKeyInfo(session, pair[0]);
         });
     }
@@ -420,14 +424,14 @@ public final class Pkcs11Provider implements AutoCloseable {
         String resolvedAlg = requireNonBlank(signatureAlgorithm, "signatureAlgorithm");
         boolean effectivePrehash = prehashInJvmOverride != null ? prehashInJvmOverride : config.prehashInJvm();
         SignatureStrategy strategy = signatureStrategies.resolve(resolvedAlg);
-        assertSignatureMechanismSupported(strategy, resolvedAlg, effectivePrehash);
+        long resolvedSignMech = assertSignatureMechanismSupported(strategy, resolvedAlg, effectivePrehash);
 
         return sessionPool.withSession(session -> {
             CachedPrivateKey cached = cachedKeyHandles.get(cleanLabel);
             if (cached != null) {
                 validateCachedKeyType(cached.pkcs11KeyType(), strategy, resolvedAlg, cleanLabel);
                 try {
-                    return strategy.sign(library, session, cached.handle(), resolvedAlg, data, effectivePrehash);
+                    return strategy.sign(library, session, cached.handle(), resolvedAlg, data, effectivePrehash, resolvedSignMech);
                 } catch (Pkcs11Exception e) {
                     if (e.getErrorCode() == Pkcs11Constants.CKR_OBJECT_HANDLE_INVALID
                             || e.getErrorCode() == Pkcs11Constants.CKR_KEY_HANDLE_INVALID) {
@@ -439,7 +443,7 @@ public final class Pkcs11Provider implements AutoCloseable {
             }
             CachedPrivateKey resolved = resolveAndCachePrivateKey(session, cleanLabel);
             validateCachedKeyType(resolved.pkcs11KeyType(), strategy, resolvedAlg, cleanLabel);
-            return strategy.sign(library, session, resolved.handle(), resolvedAlg, data, effectivePrehash);
+            return strategy.sign(library, session, resolved.handle(), resolvedAlg, data, effectivePrehash, resolvedSignMech);
         });
     }
 
@@ -458,7 +462,10 @@ public final class Pkcs11Provider implements AutoCloseable {
             SignatureStrategy strategy,
             String resolvedAlg,
             String cleanLabel) {
-        if (actualKeyType != strategy.pkcs11KeyType()) {
+        boolean matches = actualKeyType == strategy.pkcs11KeyType()
+                || (strategy.pkcs11KeyType() == Pkcs11Constants.CKK_ML_DSA
+                        && actualKeyType == Pkcs11Constants.CKK_UTIMACO_ML_DSA);
+        if (!matches) {
             throw new IllegalArgumentException(
                     "Cannot sign with algorithm '" + resolvedAlg + "' (requires " + strategy.keyType()
                             + " key): HSM private key '" + cleanLabel + "' on provider '" + config.providerId()
@@ -509,20 +516,82 @@ public final class Pkcs11Provider implements AutoCloseable {
                 }
             }
         }
+        // Actively probe PQC / Utimaco Quantum Protect VDM mechanisms that some HSM libraries
+        // (e.g. Utimaco R3 v6 + a5 ML) support dynamically without listing in C_GetMechanismList.
+        long[] pqcProbeCodes = {
+                Pkcs11Constants.CKM_ML_DSA_KEY_PAIR_GEN,
+                Pkcs11Constants.CKM_ML_DSA,
+                Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN,
+                Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN
+        };
+        List<String> probedPqc = new ArrayList<>();
+        for (long probeCode : pqcProbeCodes) {
+            if (!loaded.containsKey(probeCode)) {
+                try {
+                    MechanismInfo info = library.cGetMechanismInfo(slotId, probeCode);
+                    if (info != null && (info.supportsKeyPairGen() || info.supportsSign() || info.flags() != 0L)) {
+                        loaded.put(probeCode, info);
+                        probedPqc.add(String.format("%s(min=%d,max=%d,flags=0x%x,keygen=%s,sign=%s)",
+                                Pkcs11Constants.mechanismName(probeCode), info.minKeySize(), info.maxKeySize(),
+                                info.flags(), info.supportsKeyPairGen(), info.supportsSign()));
+                    }
+                } catch (RuntimeException ignored) {
+                    // Mechanism not supported on this slot
+                }
+            }
+        }
         log.info("HSM provider '{}' slot {} advertised {} PKCS#11 mechanisms: {}",
                 config.providerId(), slotId, allHexCodes.size(), allHexCodes);
         if (!vendorMechs.isEmpty()) {
             log.info("HSM provider '{}' slot {} vendor-defined (0x8000xxxx) mechanisms ({}): {}",
                     config.providerId(), slotId, vendorMechs.size(), vendorMechs);
         }
+        if (!probedPqc.isEmpty()) {
+            log.info("HSM provider '{}' slot {} probed PQC mechanisms ({}): {}",
+                    config.providerId(), slotId, probedPqc.size(), probedPqc);
+        }
         Map<Long, MechanismInfo> unmodifiable = Collections.unmodifiableMap(loaded);
         this.cachedMechanisms = unmodifiable;
         return unmodifiable;
     }
 
-    private void assertKeyPairSupported(KeyPairStrategy strategy, int keySize) {
+    private static long resolveKeyPairGenMechanism(KeyPairStrategy strategy, Map<Long, MechanismInfo> mechs) {
+        long primary = strategy.keyPairGenMechanism();
+        MechanismInfo primaryInfo = mechs.get(primary);
+        if (primaryInfo != null && primaryInfo.supportsKeyPairGen()) {
+            return primary;
+        }
+        for (long alt : strategy.alternateKeyPairGenMechanisms()) {
+            MechanismInfo altInfo = mechs.get(alt);
+            if (altInfo != null && altInfo.supportsKeyPairGen()) {
+                return alt;
+            }
+        }
+        return primary;
+    }
+
+    private static long resolveSignatureMechanism(
+            SignatureStrategy strategy,
+            String signatureAlgorithm,
+            boolean prehashInJvm,
+            Map<Long, MechanismInfo> mechs) {
+        long primary = strategy.requiredMechanism(signatureAlgorithm, prehashInJvm);
+        MechanismInfo primaryInfo = mechs.get(primary);
+        if (primaryInfo != null && primaryInfo.supportsSign()) {
+            return primary;
+        }
+        for (long alt : strategy.alternateMechanisms(signatureAlgorithm, prehashInJvm)) {
+            MechanismInfo altInfo = mechs.get(alt);
+            if (altInfo != null && altInfo.supportsSign()) {
+                return alt;
+            }
+        }
+        return primary;
+    }
+
+    private long assertKeyPairSupported(KeyPairStrategy strategy, int keySize) {
         Map<Long, MechanismInfo> mechs = getSlotMechanisms();
-        long genMech = strategy.keyPairGenMechanism();
+        long genMech = resolveKeyPairGenMechanism(strategy, mechs);
         String mechName = Pkcs11Constants.mechanismName(genMech);
         MechanismInfo info = mechs.get(genMech);
         if (info == null || !info.supportsKeyPairGen()) {
@@ -539,15 +608,16 @@ public final class Pkcs11Provider implements AutoCloseable {
                             + " is not supported by HSM provider '" + config.providerId()
                             + "' (supported: " + allowed + ")");
         }
+        return genMech;
     }
 
-    private void assertSignatureMechanismSupported(SignatureStrategy strategy, String signatureAlgorithm) {
-        assertSignatureMechanismSupported(strategy, signatureAlgorithm, config.prehashInJvm());
+    private long assertSignatureMechanismSupported(SignatureStrategy strategy, String signatureAlgorithm) {
+        return assertSignatureMechanismSupported(strategy, signatureAlgorithm, config.prehashInJvm());
     }
 
-    private void assertSignatureMechanismSupported(SignatureStrategy strategy, String signatureAlgorithm, boolean prehashInJvm) {
+    private long assertSignatureMechanismSupported(SignatureStrategy strategy, String signatureAlgorithm, boolean prehashInJvm) {
         Map<Long, MechanismInfo> mechs = getSlotMechanisms();
-        long reqMech = strategy.requiredMechanism(signatureAlgorithm, prehashInJvm);
+        long reqMech = resolveSignatureMechanism(strategy, signatureAlgorithm, prehashInJvm, mechs);
         String mechName = Pkcs11Constants.mechanismName(reqMech);
         MechanismInfo info = mechs.get(reqMech);
         if (info == null || !info.supportsSign()) {
@@ -555,6 +625,7 @@ public final class Pkcs11Provider implements AutoCloseable {
                     "Signature algorithm '" + signatureAlgorithm + "' is not supported by HSM provider '"
                             + config.providerId() + "' (slot " + slotId + " lacks signing mechanism " + mechName + ")");
         }
+        return reqMech;
     }
 
     private String resolveAndVerifyCsrSignatureAlgorithm(String keyType, String requestedSigAlg) {

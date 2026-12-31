@@ -38,9 +38,10 @@ public final class Pkcs11Constants {
     public static final long CKO_SECRET_KEY  = 0x00000004L;
 
     // Key types
-    public static final long CKK_RSA    = 0x00000000L;
-    public static final long CKK_EC     = 0x00000003L;
-    public static final long CKK_ML_DSA = 0x0000004AL; // PKCS#11 v3.2 (FIPS 204)
+    public static final long CKK_RSA            = 0x00000000L;
+    public static final long CKK_EC             = 0x00000003L;
+    public static final long CKK_ML_DSA         = 0x0000004AL; // PKCS#11 v3.2 (FIPS 204)
+    public static final long CKK_UTIMACO_ML_DSA = 0xC0A59001L; // Utimaco Quantum Protect a5 ML (CKK_VENDOR_UTI_MLDSA_KT)
 
     // Certificate types
     public static final long CKC_X_509 = 0x00000000L;
@@ -66,7 +67,8 @@ public final class Pkcs11Constants {
     public static final long CKA_EXTRACTABLE      = 0x00000162L;
     public static final long CKA_EC_PARAMS        = 0x00000180L;
     public static final long CKA_EC_POINT         = 0x00000181L;
-    public static final long CKA_PARAMETER_SET    = 0x0000061DL; // PKCS#11 v3.2
+    public static final long CKA_PARAMETER_SET         = 0x0000061DL; // PKCS#11 v3.2
+    public static final long CKA_UTIMACO_ML_DSA_PARAMS = 0xC0A5D001L; // Utimaco Quantum Protect a5 ML
 
     // ML-DSA Parameter Sets (PKCS#11 v3.2 / NIST FIPS 204)
     public static final long CKP_ML_DSA_44 = 0x00000001L;
@@ -74,11 +76,13 @@ public final class Pkcs11Constants {
     public static final long CKP_ML_DSA_87 = 0x00000003L;
 
     // Mechanisms
-    public static final long CKM_RSA_PKCS_KEY_PAIR_GEN = 0x00000000L;
-    public static final long CKM_RSA_PKCS              = 0x00000001L;
-    public static final long CKM_RSA_PKCS_PSS          = 0x0000000DL;
-    public static final long CKM_ML_DSA_KEY_PAIR_GEN   = 0x0000001CL; // PKCS#11 v3.2
-    public static final long CKM_ML_DSA                = 0x0000001DL; // PKCS#11 v3.2
+    public static final long CKM_RSA_PKCS_KEY_PAIR_GEN       = 0x00000000L;
+    public static final long CKM_RSA_PKCS                    = 0x00000001L;
+    public static final long CKM_RSA_PKCS_PSS                = 0x0000000DL;
+    public static final long CKM_ML_DSA_KEY_PAIR_GEN         = 0x0000001CL; // PKCS#11 v3.2
+    public static final long CKM_ML_DSA                      = 0x0000001DL; // PKCS#11 v3.2
+    public static final long CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN = 0xC0A50001L; // Utimaco Quantum Protect (CKM_MECH_MLDSA_GENKEY)
+    public static final long CKM_UTIMACO_ML_DSA_SIGN         = 0xC0A53001L; // Utimaco Quantum Protect (CKM_MECH_MLDSA_SIGN)
     public static final long CKM_SHA256_RSA_PKCS       = 0x00000040L;
     public static final long CKM_SHA384_RSA_PKCS       = 0x00000041L;
     public static final long CKM_SHA512_RSA_PKCS       = 0x00000042L;
@@ -174,7 +178,9 @@ public final class Pkcs11Constants {
             Map.entry(CKM_EC_KEY_PAIR_GEN, "CKM_EC_KEY_PAIR_GEN"),
             Map.entry(CKM_ECDSA, "CKM_ECDSA"),
             Map.entry(CKM_ML_DSA_KEY_PAIR_GEN, "CKM_ML_DSA_KEY_PAIR_GEN"),
-            Map.entry(CKM_ML_DSA, "CKM_ML_DSA")
+            Map.entry(CKM_ML_DSA, "CKM_ML_DSA"),
+            Map.entry(CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN, "CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN (0xC0A50001)"),
+            Map.entry(CKM_UTIMACO_ML_DSA_SIGN, "CKM_UTIMACO_ML_DSA_SIGN (0xC0A53001)")
     );
 
     public static String errorName(long rv) {
@@ -188,7 +194,7 @@ public final class Pkcs11Constants {
     public static String keyTypeName(long keyType) {
         if (keyType == CKK_RSA) return "RSA";
         if (keyType == CKK_EC) return "EC";
-        if (keyType == CKK_ML_DSA) return "ML-DSA";
+        if (keyType == CKK_ML_DSA || keyType == CKK_UTIMACO_ML_DSA) return "ML-DSA";
         return String.format("0x%08x", keyType);
     }
 }

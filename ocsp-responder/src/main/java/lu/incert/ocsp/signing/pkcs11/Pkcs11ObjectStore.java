@@ -79,9 +79,12 @@ final class Pkcs11ObjectStore {
 
     SubjectPublicKeyInfo extractSubjectPublicKeyInfo(long session, long pubKeyHandle) {
         long keyType = library.cGetAttributeUlong(session, pubKeyHandle, Pkcs11Constants.CKA_KEY_TYPE);
-        if (keyType == Pkcs11Constants.CKK_ML_DSA) {
+        if (keyType == Pkcs11Constants.CKK_ML_DSA || keyType == Pkcs11Constants.CKK_UTIMACO_ML_DSA) {
             byte[] rawPubKey = library.cGetAttributeValue(session, pubKeyHandle, Pkcs11Constants.CKA_VALUE);
-            int paramSet = readUlongAttribute(session, pubKeyHandle, Pkcs11Constants.CKA_PARAMETER_SET)
+            long paramAttr = (keyType == Pkcs11Constants.CKK_UTIMACO_ML_DSA)
+                    ? Pkcs11Constants.CKA_UTIMACO_ML_DSA_PARAMS
+                    : Pkcs11Constants.CKA_PARAMETER_SET;
+            int paramSet = readUlongAttribute(session, pubKeyHandle, paramAttr)
                     .map(MlDsaKeyPairStrategy::fromParameterSet)
                     .orElseGet(() -> inferMlDsaParamSetFromPublicKeyLength(rawPubKey));
             ASN1ObjectIdentifier oid = switch (paramSet) {
@@ -169,8 +172,11 @@ final class Pkcs11ObjectStore {
         long targetHandle = findByClassAndLabel(session, Pkcs11Constants.CKO_PUBLIC_KEY, label)
                 .orElse(privHandle);
         try {
-            if (keyType == Pkcs11Constants.CKK_ML_DSA) {
-                Optional<Long> ckp = readUlongAttribute(session, targetHandle, Pkcs11Constants.CKA_PARAMETER_SET);
+            if (keyType == Pkcs11Constants.CKK_ML_DSA || keyType == Pkcs11Constants.CKK_UTIMACO_ML_DSA) {
+                long paramAttr = (keyType == Pkcs11Constants.CKK_UTIMACO_ML_DSA)
+                        ? Pkcs11Constants.CKA_UTIMACO_ML_DSA_PARAMS
+                        : Pkcs11Constants.CKA_PARAMETER_SET;
+                Optional<Long> ckp = readUlongAttribute(session, targetHandle, paramAttr);
                 if (ckp.isPresent()) {
                     return MlDsaKeyPairStrategy.fromParameterSet(ckp.get());
                 }
@@ -196,7 +202,7 @@ final class Pkcs11ObjectStore {
                 return new BigInteger(1, modulus).bitLength();
             }
         } catch (Exception ignored) {}
-        if (keyType == Pkcs11Constants.CKK_ML_DSA) return 65;
+        if (keyType == Pkcs11Constants.CKK_ML_DSA || keyType == Pkcs11Constants.CKK_UTIMACO_ML_DSA) return 65;
         return keyType == Pkcs11Constants.CKK_EC ? 256 : 2048;
     }
 
