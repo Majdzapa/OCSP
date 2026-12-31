@@ -490,15 +490,30 @@ public final class Pkcs11Provider implements AutoCloseable {
         }
         long[] codes = library.cGetMechanismList(slotId);
         Map<Long, MechanismInfo> loaded = new HashMap<>();
+        List<String> vendorMechs = new ArrayList<>();
+        List<String> allHexCodes = new ArrayList<>();
         if (codes != null) {
             for (long code : codes) {
+                allHexCodes.add(String.format("0x%08x", code));
                 try {
-                    loaded.put(code, library.cGetMechanismInfo(slotId, code));
+                    MechanismInfo info = library.cGetMechanismInfo(slotId, code);
+                    loaded.put(code, info);
+                    if ((code & 0x80000000L) != 0L) {
+                        vendorMechs.add(String.format("0x%08x(min=%d,max=%d,flags=0x%x,keygen=%s,sign=%s)",
+                                code, info.minKeySize(), info.maxKeySize(), info.flags(),
+                                info.supportsKeyPairGen(), info.supportsSign()));
+                    }
                 } catch (RuntimeException e) {
                     log.debug("C_GetMechanismInfo failed for {} on slot {}: {}",
                             Pkcs11Constants.mechanismName(code), slotId, e.getMessage());
                 }
             }
+        }
+        log.info("HSM provider '{}' slot {} advertised {} PKCS#11 mechanisms: {}",
+                config.providerId(), slotId, allHexCodes.size(), allHexCodes);
+        if (!vendorMechs.isEmpty()) {
+            log.info("HSM provider '{}' slot {} vendor-defined (0x8000xxxx) mechanisms ({}): {}",
+                    config.providerId(), slotId, vendorMechs.size(), vendorMechs);
         }
         Map<Long, MechanismInfo> unmodifiable = Collections.unmodifiableMap(loaded);
         this.cachedMechanisms = unmodifiable;
