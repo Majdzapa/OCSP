@@ -560,31 +560,99 @@ public final class Pkcs11Provider implements AutoCloseable {
             log.info("HSM provider '{}' slot {} PQC probe misses: {}",
                     config.providerId(), slotId, probedPqcErrors);
         }
-        // Utimaco Quantum Protect R3 v6 (cs_pkcs11_R3_pqc.dll / libcs_pkcs11_R3_pqc.so) forwards VDM mechanisms
-        // (0xC0A50001 / 0xC0A53001) on C_GenerateKeyPair / C_SignInit even though C_GetMechanismInfo returns CKR_MECHANISM_INVALID.
-        if (!loaded.containsKey(Pkcs11Constants.CKM_ML_DSA_KEY_PAIR_GEN)
-                && !loaded.containsKey(Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN)
-                && isUtimacoPqcLibrary(config.libraryPath())) {
-            loaded.put(Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN,
-                    new MechanismInfo(Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN, 0L, 0L,
-                            Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_GENERATE_KEY_PAIR));
-            loaded.put(Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN,
-                    new MechanismInfo(Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN, 0L, 0L,
-                            Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_SIGN));
-            log.info("HSM provider '{}' slot {} enabled Utimaco Quantum Protect VDM fallback (0xC0A50001 / 0xC0A53001) for PQC library '{}'",
-                    config.providerId(), slotId, config.libraryPath());
-        }
+        // Functional probe (vendor/library agnostic): some HSM libraries accept vendor-defined mechanisms in
+        // C_GenerateKeyPair / C_Sign while hiding them from C_GetMechanismList / C_GetMechanismInfo.
+        // When a strategy has no advertised mechanism, try each candidate with a throw-away session key.
+        probeFunctionalMechanisms(loaded);
         Map<Long, MechanismInfo> unmodifiable = Collections.unmodifiableMap(loaded);
         this.cachedMechanisms = unmodifiable;
         return unmodifiable;
     }
 
-    private static boolean isUtimacoPqcLibrary(String libraryPath) {
-        if (libraryPath == null) {
-            return false;
+    private void probeFunctionalMechanisms(Map<Long, MechanismInfo> loaded) {
+        for (KeyPairStrategy ks : keyPairStrategies.all()) {
+            List<Long> genCandidates = new ArrayList<>();
+            genCandidates.add(ks.keyPairGenMechanism());
+            genCandidates.addAll(ks.alternateKeyPairGenMechanisms());
+            boolean alreadySupported = genCandidates.stream().anyMatch(m -> {
+                MechanismInfo i = loaded.get(m);
+                return i != null && i.supportsKeyPairGen();
+            });
+            if (alreadySupported || ks.alternateKeyPairGenMechanisms().isEmpty()) {
+                continue;
+            }
+            int probeSize = ks.supportedKeySizes().get(0);
+            long session;
+            try {
+                session = library.cOpenSession(slotId, Pkcs11Constants.CKF_RW_SESSION | Pkcs11Constants.CKF_SERIAL_SESSION);
+            } catch (RuntimeException e) {
+                log.info("HSM provider '{}' slot {} functional probe skipped for {}: cannot open session ({})",
+                        config.providerId(), slotId, ks.keyAlgorithmName(), e.getMessage());
+                continue;
+            }
+            try {
+                for (long genMech : genCandidates) {
+                    long[] pair;
+                    try {
+                        pair = ks.generateEphemeral(library, session, probeSize, genMech);
+                    } catch (RuntimeException e) {
+                        log.info("HSM provider '{}' slot {} functional probe {} via {} failed: {}",
+                                config.providerId(), slotId, ks.keyAlgorithmName(),
+                                Pkcs11Constants.mechanismName(genMech), e.getMessage());
+                        continue;
+                    }
+                    if (pair == null || pair.length < 2) {
+                        break;
+                    }
+                    loaded.put(genMech, new MechanismInfo(genMech, 0L, 0L,
+                            Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_GENERATE_KEY_PAIR));
+                    log.info("HSM provider '{}' slot {} functional probe: {} keygen accepted via {}",
+                            config.providerId(), slotId, ks.keyAlgorithmName(), Pkcs11Constants.mechanismName(genMech));
+                    probeSignMechanisms(loaded, ks, session, pair[1]);
+                    break;
+                }
+            } finally {
+                try {
+                    library.cCloseSession(session); // destroys the ephemeral session keys
+                } catch (RuntimeException ignored) {
+                    // best effort
+                }
+            }
         }
-        String lower = libraryPath.toLowerCase(java.util.Locale.ROOT);
-        return lower.contains("_pqc") || lower.contains("quantumprotect") || lower.contains("quantum-protect");
+    }
+
+    private void probeSignMechanisms(Map<Long, MechanismInfo> loaded, KeyPairStrategy ks, long session, long privHandle) {
+        byte[] probeData = new byte[]{0x01, 0x02, 0x03, 0x04};
+        for (SignatureStrategy ss : signatureStrategies.all()) {
+            if (!ss.keyType().equalsIgnoreCase(ks.keyAlgorithmName())) {
+                continue;
+            }
+            for (String alg : ss.supportedAlgorithms()) {
+                List<Long> signCandidates = new ArrayList<>();
+                signCandidates.add(ss.requiredMechanism(alg, false));
+                signCandidates.addAll(ss.alternateMechanisms(alg, false));
+                boolean advertised = signCandidates.stream().anyMatch(m -> {
+                    MechanismInfo i = loaded.get(m);
+                    return i != null && i.supportsSign();
+                });
+                if (advertised) {
+                    continue;
+                }
+                for (long signMech : signCandidates) {
+                    try {
+                        ss.sign(library, session, privHandle, alg, probeData, false, signMech);
+                        loaded.put(signMech, new MechanismInfo(signMech, 0L, 0L,
+                                Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_SIGN));
+                        log.info("HSM provider '{}' slot {} functional probe: {} sign accepted via {}",
+                                config.providerId(), slotId, alg, Pkcs11Constants.mechanismName(signMech));
+                        break;
+                    } catch (RuntimeException e) {
+                        log.info("HSM provider '{}' slot {} functional probe: {} sign via {} failed: {}",
+                                config.providerId(), slotId, alg, Pkcs11Constants.mechanismName(signMech), e.getMessage());
+                    }
+                }
+            }
+        }
     }
 
     private static long resolveKeyPairGenMechanism(KeyPairStrategy strategy, Map<Long, MechanismInfo> mechs) {

@@ -180,10 +180,11 @@ class Pkcs11MlDsaPqcTest {
     void utimacoQuantumProtectVdmProbingDetectsAndSignsMlDsaEvenWhenOmittedFromMechanismList() throws Exception {
         // Simulate Utimaco R3 v6 + Quantum Protect a5 ML: C_GetMechanismList AND C_GetMechanismInfo both omit VDM,
         // while C_GenerateKeyPair / C_Sign accept 0xC0A50001 / 0xC0A53001 on *_pqc libraries.
-        FakeMlDsaPkcs11Library utimacoVdmHsm = new FakeMlDsaPkcs11Library("/opt/utimaco/libcs_pkcs11_R3_pqc.so", false, false);
+        // Library name is deliberately generic (no "pqc"/"quantum" hint): detection must be purely functional.
+        FakeMlDsaPkcs11Library utimacoVdmHsm = new FakeMlDsaPkcs11Library("/opt/vendor/libcustomhsm.so", false, false, true);
         try (Pkcs11Engine engine = new Pkcs11Engine(path -> utimacoVdmHsm)) {
             Pkcs11Provider provider = engine.register(new Pkcs11ProviderConfig(
-                    "utimaco-qprotect-vdm", "/opt/utimaco/libcs_pkcs11_R3_pqc.so", "pqc-token", 0L, 0, "12345688".toCharArray(), 2, false));
+                    "utimaco-qprotect-vdm", "/opt/vendor/libcustomhsm.so", "pqc-token", 0L, 0, "12345688".toCharArray(), 2, false));
 
             ProviderCapabilities caps = provider.getCapabilities();
             assertThat(caps.keyAlgorithms())
@@ -238,6 +239,7 @@ class Pkcs11MlDsaPqcTest {
         private final String libraryPath;
         private final boolean advertisePqc;
         private final boolean utimacoVdmPqc;
+        private final boolean vdmOperationsOnly;
         private final AtomicLong nextHandle = new AtomicLong(100);
         private final Map<Long, TokenObject> objects = new ConcurrentHashMap<>();
         private final Map<Long, List<Long>> activeFinds = new ConcurrentHashMap<>();
@@ -251,9 +253,14 @@ class Pkcs11MlDsaPqcTest {
         }
 
         FakeMlDsaPkcs11Library(String libraryPath, boolean advertisePqc, boolean utimacoVdmPqc) {
+            this(libraryPath, advertisePqc, utimacoVdmPqc, false);
+        }
+
+        FakeMlDsaPkcs11Library(String libraryPath, boolean advertisePqc, boolean utimacoVdmPqc, boolean vdmOperationsOnly) {
             this.libraryPath = libraryPath;
             this.advertisePqc = advertisePqc;
             this.utimacoVdmPqc = utimacoVdmPqc;
+            this.vdmOperationsOnly = vdmOperationsOnly;
         }
 
         private record TokenObject(long objClass, long keyType, String label, long paramSet, byte[] rawPublicKey, PrivateKey privateKey) {}
@@ -372,7 +379,10 @@ class Pkcs11MlDsaPqcTest {
                                        List<Pkcs11Attribute> publicKeyTemplate,
                                        List<Pkcs11Attribute> privateKeyTemplate) {
             boolean isUtimacoVdm = mechanism.mechanismType() == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN;
-            if (mechanism.mechanismType() != Pkcs11Constants.CKM_ML_DSA_KEY_PAIR_GEN && !isUtimacoVdm) {
+            boolean isStandard = mechanism.mechanismType() == Pkcs11Constants.CKM_ML_DSA_KEY_PAIR_GEN;
+            if ((!isStandard && !isUtimacoVdm)
+                    || (isStandard && !advertisePqc)
+                    || (isUtimacoVdm && !(utimacoVdmPqc || vdmOperationsOnly))) {
                 throw new Pkcs11Exception("C_GenerateKeyPair", Pkcs11Constants.CKR_MECHANISM_INVALID);
             }
             String label = null;
@@ -409,6 +419,12 @@ class Pkcs11MlDsaPqcTest {
 
         @Override
         public void cSignInit(long sessionHandle, Pkcs11Mechanism mechanism, long keyHandle) {
+            long m = mechanism.mechanismType();
+            boolean ok = (m == Pkcs11Constants.CKM_ML_DSA && advertisePqc)
+                    || (m == Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN && (utimacoVdmPqc || vdmOperationsOnly));
+            if (!ok) {
+                throw new Pkcs11Exception("C_SignInit", Pkcs11Constants.CKR_MECHANISM_INVALID);
+            }
             lastSignMechanism.set(mechanism);
             activeSignKey.put(sessionHandle, keyHandle);
         }

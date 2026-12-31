@@ -47,5 +47,13 @@ public interface KeyPairStrategy {
     default long[] generate(Pkcs11LibraryPort library, long session, String keyLabel, byte[] keyId, int keySize, long resolvedMechanism) {
         return generate(library, session, keyLabel, keyId, keySize);
     }
+
+    /**
+     * Generates a throw-away <b>session</b> keypair (CKA_TOKEN=false) used to functionally probe whether the
+     * HSM accepts {@code resolvedMechanism}. Returns {@code null} when the strategy does not support probing.
+     */
+    default long[] generateEphemeral(Pkcs11LibraryPort library, long session, int keySize, long resolvedMechanism) {
+        return null;
+    }
 }
 

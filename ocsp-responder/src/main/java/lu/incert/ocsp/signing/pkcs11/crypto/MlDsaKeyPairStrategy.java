@@ -100,6 +100,17 @@ public final class MlDsaKeyPairStrategy implements KeyPairStrategy {
 
     @Override
     public long[] generate(Pkcs11LibraryPort library, long session, String keyLabel, byte[] keyId, int keySize, long resolvedMechanism) {
+        return generateKeyPair(library, session, keyLabel, keyId, keySize, resolvedMechanism, true);
+    }
+
+    @Override
+    public long[] generateEphemeral(Pkcs11LibraryPort library, long session, int keySize, long resolvedMechanism) {
+        return generateKeyPair(library, session, "probe", new byte[]{0x70}, keySize, resolvedMechanism, false);
+    }
+
+    private long[] generateKeyPair(
+            Pkcs11LibraryPort library, long session, String keyLabel, byte[] keyId, int keySize,
+            long resolvedMechanism, boolean persistent) {
         long parameterSet = toParameterSet(keySize);
         boolean isUtimacoVdm = resolvedMechanism == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN
                 || resolvedMechanism == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN_S64;
@@ -108,14 +119,14 @@ public final class MlDsaKeyPairStrategy implements KeyPairStrategy {
                 : Pkcs11Constants.CKA_PARAMETER_SET;
 
         List<Pkcs11Attribute> pubTemplate = List.of(
-                Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_TOKEN, true),
+                Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_TOKEN, persistent),
                 Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_VERIFY, true),
                 Pkcs11Attribute.ofString(Pkcs11Constants.CKA_LABEL, keyLabel),
                 Pkcs11Attribute.ofBytes(Pkcs11Constants.CKA_ID, keyId),
                 Pkcs11Attribute.ofUlong(paramAttr, parameterSet)
         );
         List<Pkcs11Attribute> privTemplate = List.of(
-                Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_TOKEN, true),
+                Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_TOKEN, persistent),
                 Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_PRIVATE, true),
                 Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_SENSITIVE, true),
                 Pkcs11Attribute.ofBool(Pkcs11Constants.CKA_EXTRACTABLE, false),
