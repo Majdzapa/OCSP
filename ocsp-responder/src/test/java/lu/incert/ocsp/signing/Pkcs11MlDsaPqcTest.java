@@ -178,9 +178,9 @@ class Pkcs11MlDsaPqcTest {
 
     @Test
     void utimacoQuantumProtectVdmProbingDetectsAndSignsMlDsaEvenWhenOmittedFromMechanismList() throws Exception {
-        // Simulate Utimaco R3 v6 + Quantum Protect a5 ML: C_GetMechanismList only returns classical mechanisms,
-        // while C_GetMechanismInfo responds to 0xC0A50001 (keygen) and 0xC0A53001 (sign).
-        FakeMlDsaPkcs11Library utimacoVdmHsm = new FakeMlDsaPkcs11Library("/opt/utimaco/libcs_pkcs11_R3_pqc.so", false, true);
+        // Simulate Utimaco R3 v6 + Quantum Protect a5 ML: C_GetMechanismList AND C_GetMechanismInfo both omit VDM,
+        // while C_GenerateKeyPair / C_Sign accept 0xC0A50001 / 0xC0A53001 on *_pqc libraries.
+        FakeMlDsaPkcs11Library utimacoVdmHsm = new FakeMlDsaPkcs11Library("/opt/utimaco/libcs_pkcs11_R3_pqc.so", false, false);
         try (Pkcs11Engine engine = new Pkcs11Engine(path -> utimacoVdmHsm)) {
             Pkcs11Provider provider = engine.register(new Pkcs11ProviderConfig(
                     "utimaco-qprotect-vdm", "/opt/utimaco/libcs_pkcs11_R3_pqc.so", "pqc-token", 0L, 0, "12345688".toCharArray(), 2, false));

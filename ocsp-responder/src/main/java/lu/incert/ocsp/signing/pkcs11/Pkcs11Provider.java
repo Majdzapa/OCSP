@@ -560,9 +560,31 @@ public final class Pkcs11Provider implements AutoCloseable {
             log.info("HSM provider '{}' slot {} PQC probe misses: {}",
                     config.providerId(), slotId, probedPqcErrors);
         }
+        // Utimaco Quantum Protect R3 v6 (cs_pkcs11_R3_pqc.dll / libcs_pkcs11_R3_pqc.so) forwards VDM mechanisms
+        // (0xC0A50001 / 0xC0A53001) on C_GenerateKeyPair / C_SignInit even though C_GetMechanismInfo returns CKR_MECHANISM_INVALID.
+        if (!loaded.containsKey(Pkcs11Constants.CKM_ML_DSA_KEY_PAIR_GEN)
+                && !loaded.containsKey(Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN)
+                && isUtimacoPqcLibrary(config.libraryPath())) {
+            loaded.put(Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN,
+                    new MechanismInfo(Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN, 0L, 0L,
+                            Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_GENERATE_KEY_PAIR));
+            loaded.put(Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN,
+                    new MechanismInfo(Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN, 0L, 0L,
+                            Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_SIGN));
+            log.info("HSM provider '{}' slot {} enabled Utimaco Quantum Protect VDM fallback (0xC0A50001 / 0xC0A53001) for PQC library '{}'",
+                    config.providerId(), slotId, config.libraryPath());
+        }
         Map<Long, MechanismInfo> unmodifiable = Collections.unmodifiableMap(loaded);
         this.cachedMechanisms = unmodifiable;
         return unmodifiable;
+    }
+
+    private static boolean isUtimacoPqcLibrary(String libraryPath) {
+        if (libraryPath == null) {
+            return false;
+        }
+        String lower = libraryPath.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("_pqc") || lower.contains("quantumprotect") || lower.contains("quantum-protect");
     }
 
     private static long resolveKeyPairGenMechanism(KeyPairStrategy strategy, Map<Long, MechanismInfo> mechs) {
