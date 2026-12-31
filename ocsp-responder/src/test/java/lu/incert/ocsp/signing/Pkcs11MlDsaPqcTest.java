@@ -302,11 +302,13 @@ class Pkcs11MlDsaPqcTest {
                 if (!advertisePqc) throw new Pkcs11Exception("C_GetMechanismInfo", Pkcs11Constants.CKR_MECHANISM_INVALID);
                 return new MechanismInfo(mechanismCode, 0, 0, Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_SIGN);
             }
-            if (mechanismCode == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN) {
+            if (mechanismCode == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN
+                    || mechanismCode == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN_S64) {
                 if (!utimacoVdmPqc) throw new Pkcs11Exception("C_GetMechanismInfo", Pkcs11Constants.CKR_MECHANISM_INVALID);
                 return new MechanismInfo(mechanismCode, 0, 0, Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_GENERATE_KEY_PAIR);
             }
-            if (mechanismCode == Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN) {
+            if (mechanismCode == Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN
+                    || mechanismCode == Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN_S64) {
                 if (!utimacoVdmPqc) throw new Pkcs11Exception("C_GetMechanismInfo", Pkcs11Constants.CKR_MECHANISM_INVALID);
                 return new MechanismInfo(mechanismCode, 0, 0, Pkcs11Constants.CKF_HW | Pkcs11Constants.CKF_SIGN);
             }

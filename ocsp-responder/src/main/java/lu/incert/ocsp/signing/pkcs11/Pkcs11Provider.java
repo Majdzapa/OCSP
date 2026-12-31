@@ -294,7 +294,8 @@ public final class Pkcs11Provider implements AutoCloseable {
         String cleanLabel = requireNonBlank(keyLabel, "keyLabel");
         KeyPairStrategy strategy = keyPairStrategies.resolve(keyAlgorithm);
         long resolvedGenMech = assertKeyPairSupported(strategy, keySize);
-        long cachedKeyType = (resolvedGenMech == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN)
+        long cachedKeyType = (resolvedGenMech == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN
+                || resolvedGenMech == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN_S64)
                 ? Pkcs11Constants.CKK_UTIMACO_ML_DSA
                 : strategy.pkcs11KeyType();
         return sessionPool.withRwSession(session -> {
@@ -522,9 +523,12 @@ public final class Pkcs11Provider implements AutoCloseable {
                 Pkcs11Constants.CKM_ML_DSA_KEY_PAIR_GEN,
                 Pkcs11Constants.CKM_ML_DSA,
                 Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN,
-                Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN
+                Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN_S64,
+                Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN,
+                Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN_S64
         };
         List<String> probedPqc = new ArrayList<>();
+        List<String> probedPqcErrors = new ArrayList<>();
         for (long probeCode : pqcProbeCodes) {
             if (!loaded.containsKey(probeCode)) {
                 try {
@@ -534,9 +538,11 @@ public final class Pkcs11Provider implements AutoCloseable {
                         probedPqc.add(String.format("%s(min=%d,max=%d,flags=0x%x,keygen=%s,sign=%s)",
                                 Pkcs11Constants.mechanismName(probeCode), info.minKeySize(), info.maxKeySize(),
                                 info.flags(), info.supportsKeyPairGen(), info.supportsSign()));
+                    } else {
+                        probedPqcErrors.add(Pkcs11Constants.mechanismName(probeCode) + "=flags:0");
                     }
-                } catch (RuntimeException ignored) {
-                    // Mechanism not supported on this slot
+                } catch (RuntimeException e) {
+                    probedPqcErrors.add(Pkcs11Constants.mechanismName(probeCode) + "=" + e.getMessage());
                 }
             }
         }
@@ -549,6 +555,10 @@ public final class Pkcs11Provider implements AutoCloseable {
         if (!probedPqc.isEmpty()) {
             log.info("HSM provider '{}' slot {} probed PQC mechanisms ({}): {}",
                     config.providerId(), slotId, probedPqc.size(), probedPqc);
+        }
+        if (!probedPqcErrors.isEmpty()) {
+            log.info("HSM provider '{}' slot {} PQC probe misses: {}",
+                    config.providerId(), slotId, probedPqcErrors);
         }
         Map<Long, MechanismInfo> unmodifiable = Collections.unmodifiableMap(loaded);
         this.cachedMechanisms = unmodifiable;

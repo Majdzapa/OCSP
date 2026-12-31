@@ -40,7 +40,10 @@ public final class MlDsaSignatureStrategy implements SignatureStrategy {
 
     @Override
     public List<Long> alternateMechanisms(String signatureAlgorithm, boolean prehashInJvm) {
-        return List.of(Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN);
+        return List.of(
+                Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN,
+                Pkcs11Constants.CKM_UTIMACO_ML_DSA_SIGN_S64
+        );
     }
 
     @Override

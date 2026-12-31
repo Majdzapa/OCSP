@@ -36,7 +36,10 @@ public final class MlDsaKeyPairStrategy implements KeyPairStrategy {
 
     @Override
     public List<Long> alternateKeyPairGenMechanisms() {
-        return List.of(Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN);
+        return List.of(
+                Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN,
+                Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN_S64
+        );
     }
 
     @Override
@@ -98,7 +101,9 @@ public final class MlDsaKeyPairStrategy implements KeyPairStrategy {
     @Override
     public long[] generate(Pkcs11LibraryPort library, long session, String keyLabel, byte[] keyId, int keySize, long resolvedMechanism) {
         long parameterSet = toParameterSet(keySize);
-        long paramAttr = (resolvedMechanism == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN)
+        boolean isUtimacoVdm = resolvedMechanism == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN
+                || resolvedMechanism == Pkcs11Constants.CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN_S64;
+        long paramAttr = isUtimacoVdm
                 ? Pkcs11Constants.CKA_UTIMACO_ML_DSA_PARAMS
                 : Pkcs11Constants.CKA_PARAMETER_SET;
 

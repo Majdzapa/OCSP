@@ -81,8 +81,10 @@ public final class Pkcs11Constants {
     public static final long CKM_RSA_PKCS_PSS                = 0x0000000DL;
     public static final long CKM_ML_DSA_KEY_PAIR_GEN         = 0x0000001CL; // PKCS#11 v3.2
     public static final long CKM_ML_DSA                      = 0x0000001DL; // PKCS#11 v3.2
-    public static final long CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN = 0xC0A50001L; // Utimaco Quantum Protect (CKM_MECH_MLDSA_GENKEY)
-    public static final long CKM_UTIMACO_ML_DSA_SIGN         = 0xC0A53001L; // Utimaco Quantum Protect (CKM_MECH_MLDSA_SIGN)
+    public static final long CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN     = 0xC0A50001L; // Utimaco Quantum Protect (CKM_MECH_MLDSA_GENKEY)
+    public static final long CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN_S64 = 0xFFFFFFFFC0A50001L; // 64-bit sign-extended VDM
+    public static final long CKM_UTIMACO_ML_DSA_SIGN             = 0xC0A53001L; // Utimaco Quantum Protect (CKM_MECH_MLDSA_SIGN)
+    public static final long CKM_UTIMACO_ML_DSA_SIGN_S64         = 0xFFFFFFFFC0A53001L; // 64-bit sign-extended VDM
     public static final long CKM_SHA256_RSA_PKCS       = 0x00000040L;
     public static final long CKM_SHA384_RSA_PKCS       = 0x00000041L;
     public static final long CKM_SHA512_RSA_PKCS       = 0x00000042L;
@@ -180,7 +182,9 @@ public final class Pkcs11Constants {
             Map.entry(CKM_ML_DSA_KEY_PAIR_GEN, "CKM_ML_DSA_KEY_PAIR_GEN"),
             Map.entry(CKM_ML_DSA, "CKM_ML_DSA"),
             Map.entry(CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN, "CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN (0xC0A50001)"),
-            Map.entry(CKM_UTIMACO_ML_DSA_SIGN, "CKM_UTIMACO_ML_DSA_SIGN (0xC0A53001)")
+            Map.entry(CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN_S64, "CKM_UTIMACO_ML_DSA_KEY_PAIR_GEN_S64 (0xFFFFFFFFC0A50001)"),
+            Map.entry(CKM_UTIMACO_ML_DSA_SIGN, "CKM_UTIMACO_ML_DSA_SIGN (0xC0A53001)"),
+            Map.entry(CKM_UTIMACO_ML_DSA_SIGN_S64, "CKM_UTIMACO_ML_DSA_SIGN_S64 (0xFFFFFFFFC0A53001)")
     );
 
     public static String errorName(long rv) {
